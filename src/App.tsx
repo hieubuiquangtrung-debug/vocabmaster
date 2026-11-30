@@ -1289,7 +1289,7 @@ const setPayload = {
     setSetTitle(vocabSet.title);
     setSetDescription(vocabSet.description || '');
     setSetGroups(vocabSet.groups || []);
-    setTestEnabled(vocabSet.testEnabled === true);
+    setTestEnabled(vocabSet.testEnabled ?? vocabTests.some(test => test.setId === vocabSet.id && test.enabled !== false));
     setTerms(vocabSet.terms || []);
     setIsCreatingSet(true);
   };
@@ -1923,6 +1923,7 @@ const handleAddTestQuestion = () => {
   }
 
   const questionData = {
+    ...(editingQuestionIndex >= 0 ? testQuestions[editingQuestionIndex] : {}),
     type: testQuestionType,
     prompt,
     options: testQuestionType === 'mcq' ? testQuestionOptions.map(option => option.trim()) : [],
@@ -1967,6 +1968,7 @@ const handleEditTest = (test) => {
 };
 
 const handleSaveTest = async () => {
+  if (editingQuestionIndex >= 0) { alert("Hãy lưu hoặc hủy câu hỏi đang sửa trước."); return; }
   const linkedSet = sets.find(set => set.id === selectedTestSetId);
 
   if (!testTitle.trim()) {
@@ -1974,7 +1976,7 @@ const handleSaveTest = async () => {
     return;
   }
 
-  if (!linkedSet || linkedSet.testEnabled !== true) {
+  if (!linkedSet || linkedSet.testEnabled === false) {
     alert('Vui lòng chọn bộ từ vựng đã bật Test.');
     return;
   }
@@ -1995,7 +1997,7 @@ const handleSaveTest = async () => {
       setId: linkedSet.id,
       setTitle: linkedSet.title,
       questions: testQuestions,
-      enabled: true,
+      enabled: editingTestId ? (vocabTests.find(test => test.id === editingTestId)?.enabled !== false) : true,
       updatedAt: new Date().toISOString()
     };
     if (editingTestId) {
@@ -2659,7 +2661,7 @@ const handleDeleteSelectedResults = async () => {
       >
         <option value="">-- Chọn bộ từ vựng đã bật Test --</option>
         {sets
-          .filter((set) => set.testEnabled === true)
+          .filter((set) => set.testEnabled !== false)
           .map((set) => (
             <option key={set.id} value={set.id}>
               {set.title}
@@ -2694,6 +2696,98 @@ const handleDeleteSelectedResults = async () => {
       }} className="text-sm font-semibold text-emerald-800 underline">Tải file Excel mẫu</button>
     </div>
 
+    <fieldset disabled={editingQuestionIndex >= 0} className="space-y-3 disabled:opacity-40">    <div>
+      <label className="block text-sm font-semibold mb-2">
+        Loại câu hỏi
+      </label>
+      <select
+        value={testQuestionType}
+        onChange={(e) => {
+          setTestQuestionType(e.target.value);
+          setTestQuestionAnswer('');
+        }}
+        className="w-full rounded-xl border border-slate-300 px-4 py-3"
+      >
+        <option value="mcq">Trắc nghiệm (MCQ)</option>
+        <option value="fill">Điền từ</option>
+      </select>
+    </div>
+
+    <div>
+      <label className="block text-sm font-semibold mb-2">
+        Nội dung câu hỏi
+      </label>
+      <textarea
+        value={testQuestionPrompt}
+        onChange={(e) => setTestQuestionPrompt(e.target.value)}
+        placeholder="Nhập câu hỏi..."
+        className="w-full rounded-xl border border-slate-300 px-4 py-3"
+        rows={3}
+      />
+    </div>
+
+    {testQuestionType === 'mcq' && (
+      <div className="space-y-3">
+        <p className="text-sm font-semibold">Bốn lựa chọn</p>
+        {testQuestionOptions.map((option, index) => (
+          <input
+            key={index}
+            value={option}
+            onChange={(e) =>
+              setTestQuestionOptions((previous) =>
+                previous.map((item, i) =>
+                  i === index ? e.target.value : item
+                )
+              )
+            }
+            placeholder={`Lựa chọn ${index + 1}`}
+            className="w-full rounded-xl border border-slate-300 px-4 py-3"
+          />
+        ))}
+      </div>
+    )}
+
+    <div>
+      <label className="block text-sm font-semibold mb-2">
+        Đáp án đúng
+      </label>
+      <input
+        value={testQuestionAnswer}
+        onChange={(e) => setTestQuestionAnswer(e.target.value)}
+        placeholder={
+          testQuestionType === 'mcq'
+            ? 'Nhập chính xác một lựa chọn ở trên'
+            : 'Nhập từ hoặc đáp án đúng'
+        }
+        className="w-full rounded-xl border border-slate-300 px-4 py-3"
+      />
+    </div>
+
+    <button
+      type="button"
+      onClick={handleAddTestQuestion}
+      className="rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white"
+    >
+      {editingQuestionIndex >= 0 ? 'Cập nhật câu hỏi' : '+ Thêm câu hỏi'}
+    </button>
+
+</fieldset>
+    <div className="rounded-xl bg-slate-50 p-4">
+      <p className="font-semibold text-slate-700">
+        Danh sách câu hỏi ({testQuestions.length})
+      </p>
+
+      {testQuestions.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-500">Chưa có câu hỏi nào.</p>
+      ) : (
+        <div className="mt-4 space-y-3">
+          <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(130px,0.8fr)_112px] gap-4 rounded-xl bg-slate-200/70 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-slate-600 lg:grid">
+            <span>Nội dung câu hỏi</span><span>Các lựa chọn</span><span>Đáp án đúng</span><span className="text-center">Thao tác</span>
+          </div>
+          {testQuestions.map((question, index) => (
+            <div key={index} className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-indigo-200 sm:p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(130px,0.8fr)_112px] lg:items-start lg:gap-4">
+              {editingQuestionIndex === index ? <div className="space-y-3 lg:col-span-4">
+                <p className="font-bold text-indigo-700">Sửa câu {index + 1}</p>
     <div>
       <label className="block text-sm font-semibold mb-2">
         Loại câu hỏi
@@ -2769,20 +2863,7 @@ const handleDeleteSelectedResults = async () => {
       {editingQuestionIndex >= 0 ? 'Cập nhật câu hỏi' : '+ Thêm câu hỏi'}
     </button>
 
-    <div className="rounded-xl bg-slate-50 p-4">
-      <p className="font-semibold text-slate-700">
-        Danh sách câu hỏi ({testQuestions.length})
-      </p>
-
-      {testQuestions.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-500">Chưa có câu hỏi nào.</p>
-      ) : (
-        <div className="mt-4 space-y-3">
-          <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(130px,0.8fr)_112px] gap-4 rounded-xl bg-slate-200/70 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-slate-600 lg:grid">
-            <span>Nội dung câu hỏi</span><span>Các lựa chọn</span><span>Đáp án đúng</span><span className="text-center">Thao tác</span>
-          </div>
-          {testQuestions.map((question, index) => (
-            <div key={`${index}-${question.prompt}`} className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-indigo-200 sm:p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(130px,0.8fr)_112px] lg:items-start lg:gap-4">
+<button type="button" className="rounded-xl border px-4 py-3 ml-2" onClick={()=>{setEditingQuestionIndex(-1);setTestQuestionPrompt('');setTestQuestionAnswer('');setTestQuestionOptions(['','','','']);}}>Hủy sửa</button></div> : <>
               <div className="min-w-0">
                 <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-400">Câu {index + 1} · {question.type === 'mcq' ? 'Trắc nghiệm' : question.type === 'fill' ? 'Điền từ' : question.type || 'Câu hỏi'}</p>
                 <p className="break-words font-semibold leading-6 text-slate-800">{question.prompt}</p>
@@ -2806,9 +2887,10 @@ const handleDeleteSelectedResults = async () => {
                 <span className="inline-flex max-w-full break-words rounded-lg bg-emerald-100 px-3 py-2 text-sm font-extrabold text-emerald-800">{question.answer}</span>
               </div>
               <div className="flex items-center gap-2 lg:justify-end">
-                <button type="button" onClick={() => handleEditTestQuestion(index)} className="inline-flex min-w-[52px] items-center justify-center rounded-lg bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-700 transition hover:bg-indigo-100">Sửa</button>
-                <button type="button" onClick={() => { if (window.confirm(`Bạn có chắc muốn xóa câu ${index + 1}?`)) setTestQuestions(previous => previous.filter((_, i) => i !== index)); }} className="inline-flex min-w-[52px] items-center justify-center rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700 transition hover:bg-rose-100">Xóa</button>
+                <button type="button" disabled={editingQuestionIndex >= 0} onClick={() => handleEditTestQuestion(index)} className="inline-flex min-w-[52px] items-center justify-center rounded-lg bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-700 transition hover:bg-indigo-100">Sửa</button>
+                <button type="button" disabled={editingQuestionIndex >= 0} onClick={() => { if (window.confirm(`Bạn có chắc muốn xóa câu ${index + 1}?`)) setTestQuestions(previous => previous.filter((_, i) => i !== index)); }} className="inline-flex min-w-[52px] items-center justify-center rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700 transition hover:bg-rose-100">Xóa</button>
               </div>
+              </>}
             </div>
           ))}
         </div>
@@ -2819,7 +2901,7 @@ const handleDeleteSelectedResults = async () => {
       <button
         type="button"
         onClick={handleSaveTest}
-        disabled={testSaving}
+        disabled={testSaving || editingQuestionIndex >= 0}
         className="rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white disabled:opacity-50"
       >
         {testSaving ? 'Đang lưu...' : 'Lưu bài kiểm tra'}
@@ -3862,7 +3944,7 @@ const isCorrect = correctAnswer
     {isStudentVerified && vocabTests.filter((test) =>
       test.reminder?.trim() &&
       test.enabled !== false &&
-      sets.some((set) => set.id === test.setId && set.testEnabled === true) 
+      sets.some((set) => set.id === test.setId && set.testEnabled !== false) 
     ).length > 0 && (
       <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
         <div className="mb-3 flex items-center gap-3">
@@ -3876,7 +3958,7 @@ const isCorrect = correctAnswer
           {vocabTests.filter((test) =>
             test.reminder?.trim() &&
             test.enabled !== false &&
-            sets.some((set) => set.id === test.setId && set.testEnabled === true)
+            sets.some((set) => set.id === test.setId && set.testEnabled !== false)
           ).map((test) => (
             <div key={test.id} className="rounded-xl border border-amber-100 bg-white p-4">
               <p className="font-bold text-slate-800">{test.title}</p>
@@ -4079,7 +4161,7 @@ const isCorrect = correctAnswer
   </div>
 
 {/* Vocabulary tests */}
-{activeSet.testEnabled === true && (
+{activeSet.testEnabled !== false && vocabTests.some(test => test.setId === activeSet.id && test.enabled !== false) && (
   <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5">
     <div className="flex items-start gap-3">
       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-2xl">
