@@ -1,0 +1,8 @@
+# VocabMaster 6.3.2 — Pet Studio
+
+Based on the complete 6.3.1 source. Back up your current project, stop Vite, replace `src` and `public` with the complete folders in this archive; copy `tests` if you wish to run the tests. Keep your `.git`, `.env`, `node_modules`, and Vercel configuration. No new dependencies or Firebase rules are required relative to 6.3.1.
+
+- All 20 legacy emoji avatars are now pet choices, alongside the existing 14 pets. The current pet, name, food and feeding history remain unchanged. The previous avatar choice is still available in the pet chooser.
+- All 6 free legacy accessories and 4 paid legacy accessories are available in My Pet. Paid accessories retain their original IDs, prices and ownership. Shop labels now say Pet accessories. Existing selected accessory is worn by the current pet if owned/free; select Không đeo to remove it. One accessory at a time, using the existing `accessory` profile field, so there is no schema migration or balance adjustment.
+- PetArt uses SVG overlays positioned per animal on top of the existing platform emoji, also in Pet World, student profile and LearningExperience. Visual fitting is approximate and may vary between Apple, Windows and Android emoji glyphs. No true skeletal rig or image assets for each animal. Human 2D Avatar Studio remains unchanged.
+- Tests: `node tests/avatar-profile-test.mjs`, `node tests/pet-studio-test.mjs`. TypeScript passed. Full Vite build could not run here: installed Rolldown native package is macOS ARM, missing Linux binding. Test `npm run build` and `npm run dev` on the Mac before deployment. Firebase live sync and Safari/iPad have not been tested.

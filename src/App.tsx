@@ -53,6 +53,7 @@ import NomNom from './NomNom';
 import GrammarPractice from './GrammarPractice';
 import ArcadeStudentHome from './ArcadeStudentHome';
 import { ArcadePlayerHub, ArcadeCompanion } from './ArcadeRewards';
+import { AvatarIdentity } from './AvatarStudio';
 import { awardPracticeXP } from './ArcadeRewards';
 import { ArcadeMiniGames } from './ArcadeMiniGames';
 import { LearningAnalytics } from './LearningAnalytics';
@@ -668,7 +669,7 @@ if (!code || !name || !className || rosterStages.length === 0) {
   className,
   stages: rosterStages,
   updatedAt: Date.now()
-});
+}, { merge: true });
 
       const snapshot = await getDocs(collection(db, 'roster'));
       setRoster(
@@ -3935,7 +3936,7 @@ const isCorrect = correctAnswer
     <div className="space-y-6">
        {isStudentVerified && <ArcadeCompanion studentCode={studentCode} db={db} appId={appId} visible={false} />}
        {activeStudyMode === 'player-world' ? (
-  <div className="vm-world-page"><button type="button" className="vm-world-back" onClick={() => setActiveStudyMode('menu')}>← Quay lại trang chủ</button><ArcadePlayerHub studentCode={studentCode} /></div>
+  <div className="vm-world-page"><button type="button" className="vm-world-back" onClick={() => setActiveStudyMode('menu')}>← Quay lại trang chủ</button><ArcadePlayerHub studentCode={studentCode} authUid={auth.currentUser?.uid} /></div>
 ) : activeStudyMode === 'grammar-practice' ? (
   <GrammarPractice db={db} appId={appId} studentStages={studentStages} studentCode={studentCode} studentName={studentName} studentClass={studentClass} groupOptions={groupOptions} onBack={() => setActiveStudyMode('menu')} />
 ) : activeStudyMode === 'menu' ? (
@@ -3974,7 +3975,7 @@ const isCorrect = correctAnswer
       </section>
     )}
 
-    {isStudentVerified && <button type="button" className="vm-world-entry" onClick={() => setActiveStudyMode('player-world')}><span className="vm-world-entry-icon">🏡</span><span><strong>Thế giới nhỏ của bạn</strong><small>Avatar Studio · My Pet · Rewards Shop · Pet World</small></span><span aria-hidden="true">Khám phá →</span></button>}
+    {isStudentVerified && <button type="button" className="vm-world-entry" onClick={() => setActiveStudyMode('player-world')}><AvatarIdentity studentCode={studentCode}/><span><strong>Thế giới nhỏ của bạn</strong><small>Avatar Studio · My Pet · Rewards Shop · Pet World</small></span><span aria-hidden="true">Khám phá →</span></button>}
     {/* STUDENT HOME — ARCADE PHASE 1. Verification and navigation logic remain in App.tsx. */}
     <ArcadeStudentHome
       studentName={studentName}

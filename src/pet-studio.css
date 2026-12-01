@@ -1,0 +1,13 @@
+.vm-pet-art{position:relative;display:inline-block;vertical-align:middle;width:1.16em;height:1.16em;line-height:1;flex:none;isolation:isolate;overflow:visible;pointer-events:none}
+.vm-pet-art>.vm-pet-base{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:1em;line-height:1.16;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;animation:none!important;transform:none!important}
+.vm-pet-art>.vm-pet-overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:1;pointer-events:none}
+.vm-pet-animated{animation:vm-pet-wear-float 4s ease-in-out infinite}
+@keyframes vm-pet-wear-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.vm-pet-stage-art{font-size:clamp(110px,17vw,180px);margin:20px 0 6px;filter:drop-shadow(0 12px 9px #58417824)}
+.vm-pet-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:8px;max-height:230px;overflow:auto;padding:4px 4px 10px;overscroll-behavior:contain}
+.vm-pet-grid button,.vm-pet-accessories button{border:1px solid #e6ddee;border-radius:14px;background:#fbf9ff;min-height:56px;display:flex;align-items:center;justify-content:center;flex-direction:column;padding:8px;gap:4px;color:#514069;cursor:pointer;font-size:30px}
+.vm-pet-grid button.selected,.vm-pet-accessories button.selected{border-color:#a785dd;outline:2px solid #a785dd;background:#f0e8fc}
+.vm-pet-accessories{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:10px;padding:4px}
+.vm-pet-accessories button{min-height:96px;font-size:44px}.vm-pet-accessories small{font-size:11px;text-align:center;line-height:1.25;font-weight:700}.vm-pet-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.vm-pet-section-head button{font-size:12px;margin-top:0}.vm-pet-shop-link{margin-top:6px}.vm-player-v2 .vm-room-pet{animation:vm-room-bob 4s ease-in-out infinite;z-index:1}.lx .lx-track .vm-pet-art{display:inline-block;position:relative;top:auto;left:auto;font-size:26px;line-height:1}.lx .lx-track .vm-pet-art>.vm-pet-base{position:absolute;top:0;left:0;font-size:1em;line-height:1.16}.lx .lx-mascot .vm-pet-art>.vm-pet-base{font-size:1em}.vm-profile-pet .vm-pet-art,.vm-companion-pet .vm-pet-art{vertical-align:middle}
+@media(prefers-reduced-motion:reduce){.vm-pet-animated,.vm-player-v2 .vm-room-pet{animation:none!important}}
+.vm-player-v2 .vm-room-pet{top:30%;font-size:clamp(76px,12vw,140px)}
