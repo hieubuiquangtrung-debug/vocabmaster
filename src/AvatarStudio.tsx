@@ -1,8 +1,10 @@
+import {priceFor} from './FashionPrices';
+import type {Prices} from './FashionPrices';
 import { useEffect,useRef,useState } from 'react';
 import { UserRound, Smile, Scissors, Shirt, Footprints, Glasses, Crown, Backpack, Check, Shuffle, Undo2, RotateCcw, Ban, Coins, LockKeyhole, ChevronLeft, ChevronRight } from 'lucide-react';
 import catalog from './avatar-catalog.json';
 import { defaultLook, readProfile } from './AvatarProfile';
-import type { Look,Profile } from './AvatarProfile';
+import type { Look,Profile,OutfitPreset } from './AvatarProfile';
 import './avatar-studio.css';
 import { clothingSlots,normalizeClothingColors,tintPixels } from './ClothingColor';
 import type { ClothingSlot } from './ClothingColor';
@@ -19,7 +21,7 @@ function ClothingLayer({src,color,mask,z}:{src:string;color?:string;mask?:string
  useEffect(()=>{if(!color)return;const hit=tintCache.get(key);if(hit){setRendered({key,url:hit});return;}let active=true;const image=new Image();image.onload=()=>{if(!active)return;try{const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;const ctx=canvas.getContext('2d');if(!ctx)return;ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);tintPixels(pixels.data,color,mask);ctx.putImageData(pixels,0,0);const url=canvas.toDataURL('image/png');if(tintCache.size>=24){const first=tintCache.keys().next().value;if(first)tintCache.delete(first);}tintCache.set(key,url);if(active)setRendered({key,url});}catch{/* Original image stays visible if canvas is unavailable. */}};image.src=src;return()=>{active=false;image.onload=null;};},[src,color,mask,key]);
  return <img draggable={false} alt="" src={rendered?.key===key?rendered.url:src} style={{zIndex:z}}/>;
 }
-export function AvatarArt({look,small=false,animate=false}:{look?:Look;small?:boolean;animate?:boolean}){const l=look||defaultLook();const colors=normalizeClothingColors(l.clothingColors);const selected=fashionItems.filter(i=>l.slots?.[i.slot]===i.id);const base=selected.find(i=>i.slot==='top')?.baseVariant||catalog.base.reference;const skin=skins.some(s=>s[0]===l.skin)&&l.skin!=='original'?base.replace('.png',`-${l.skin}.png`):base;const layers=[...selected.map(i=>({id:i.id,src:i.layer,z:i.zIndex,filter:i.slot==='hair'?hairColors.find(c=>c[0]===l.hairColor)?.[3]:undefined})),{id:'body',src:skin,z:10,filter:undefined},...(l.brows==='soft'?[{id:'brows',src:`expressions/brows-soft-${l.skin||'original'}.png`,z:20,filter:undefined}]:[]),...(l.eyes==='happy'?[{id:'eyes',src:`expressions/eyes-happy-${l.skin||'original'}.png`,z:20,filter:undefined}]:[]),...(['grin','surprise'].includes(l.mouth||'')?[{id:'mouth',src:`expressions/mouth-${l.mouth}-${l.skin||'original'}.png`,z:20,filter:undefined}]:[])].sort((a,b)=>a.z-b.z);return <div className={`vm-avatar-art${small?' mini':''}${animate?' living':''}`} role="img" aria-label="Nhân vật của bạn">{layers.map(x=>{const item=selected.find(i=>i.id===x.id);const tint=item?.price===0&&item.recolorable?colors[item.slot as ClothingSlot]:undefined;return tint&&tint!==item?.defaultColor?<ClothingLayer key={x.id} src={path(x.src)} color={tint} mask={item?.colorMask} z={x.z}/>:<img key={x.id} draggable={false} alt="" src={path(x.src)} style={{zIndex:x.z,filter:x.filter}}/>})}{animate&&l.eyes!=='happy'&&<img className="vm-avatar-blink" alt="" src={path(`expressions/eyes-happy-${l.skin||'original'}.png`)} style={{zIndex:21}}/>}{animate&&<span className="vm-avatar-bling" aria-hidden="true">✦</span>}</div>}
+export function AvatarArt({look,small=false,animate=false}:{look?:Look;small?:boolean;animate?:boolean}){const l=look||defaultLook();const colors=normalizeClothingColors(l.clothingColors);const selected=fashionItems.filter(i=>l.slots?.[i.slot]===i.id);const base=selected.find(i=>i.slot==='top')?.baseVariant||catalog.base.reference;const skin=skins.some(s=>s[0]===l.skin)&&l.skin!=='original'?base.replace('.png',`-${l.skin}.png`):base;const layers=[...selected.map(i=>({id:i.id,src:i.layer,z:i.zIndex,filter:i.slot==='hair'?hairColors.find(c=>c[0]===l.hairColor)?.[3]:undefined})),{id:'body',src:skin,z:10,filter:undefined},...(l.brows==='soft'?[{id:'brows',src:`expressions/brows-soft-${l.skin||'original'}.png`,z:20,filter:undefined}]:[]),...(l.eyes==='happy'?[{id:'eyes',src:`expressions/eyes-happy-${l.skin||'original'}.png`,z:20,filter:undefined}]:[]),...(['grin','surprise'].includes(l.mouth||'')?[{id:'mouth',src:`expressions/mouth-${l.mouth}-${l.skin||'original'}.png`,z:20,filter:undefined}]:[])].sort((a,b)=>a.z-b.z);return <div className={`vm-avatar-art${small?' mini':''}${animate?' living':''}`} role="img" aria-label="Nhân vật của bạn">{layers.map(x=>{const item=selected.find(i=>i.id===x.id);const tint=item?.price===0&&item.recolorable?colors[item.slot as ClothingSlot]:undefined;return tint&&tint!==item?.defaultColor?<ClothingLayer key={x.id} src={path((small?'mini/':'')+x.src)} color={tint} mask={item?.colorMask} z={x.z}/>:<img key={x.id} draggable={false} alt="" src={path((small?'mini/':'')+x.src)} style={{zIndex:x.z,filter:x.filter}}/>})}{animate&&l.eyes!=='happy'&&<img className="vm-avatar-blink" alt="" src={path(`${small?'mini/':''}expressions/eyes-happy-${l.skin||'original'}.png`)} style={{zIndex:21}}/>}{animate&&<span className="vm-avatar-bling" aria-hidden="true">✦</span>}</div>}
 export function AvatarIdentity({studentCode}:{studentCode:string}){const [p,setP]=useState(()=>readProfile(studentCode));useEffect(()=>{const refresh=()=>setP(readProfile(studentCode));refresh();window.addEventListener('vm-arcade-player-update',refresh);window.addEventListener('storage',refresh);return()=>{window.removeEventListener('vm-arcade-player-update',refresh);window.removeEventListener('storage',refresh)}},[studentCode]);return <AvatarArt small look={allowedLook(p.look,p.inventory)}/>}
 const tabs = [
  {id:'skin',label:'Màu da',Icon:UserRound},
@@ -34,32 +36,36 @@ const tabs = [
 ] as const;
 const palette=['#ffffff','#202b40','#475d76','#30669c','#75c7b1','#48664a','#e4c05f','#eb844a','#be4b52','#b18ed8','#df92ab','#8d6649'];
 const faceGroups=[{key:'eyes',title:'Mắt',options:[['normal','Mắt tròn'],['happy','Mắt cười']]},{key:'brows',title:'Lông mày',options:[['normal','Cong'],['soft','Mềm']]},{key:'mouth',title:'Biểu cảm',options:[['normal','Mỉm cười'],['grin','Cười tươi'],['surprise','Ngạc nhiên']]}] as const;
-export default function AvatarStudio({profile,onSave,onBuy,mode}:{profile:Profile;onSave:(look:Look)=>boolean;onBuy:(item:FashionItem)=>boolean;mode:'avatar'|'fashion'|'wardrobe'}){
+const EMPTY_PRICES:Prices={};
+export default function AvatarStudio({profile,onSave,onBuy,onPresets,mode,prices=EMPTY_PRICES}:{prices?:Prices;profile:Profile;onSave:(look:Look)=>boolean;onBuy:(item:FashionItem)=>boolean;onPresets?:(presets:OutfitPreset[])=>boolean;mode:'avatar'|'fashion'|'wardrobe'}){
+ const pricedItems=fashionItems.map(i=>({...i,price:priceFor(i,prices)}));
  const [draft,setDraft]=useState<Look>(()=>allowedLook(profile.look,profile.inventory));
  const [previous,setPrevious]=useState<Look|null>(null);
  const [category,setCategory]=useState<string>(mode==='avatar'?'skin':'top');
+ const [presetName,setPresetName]=useState('');
  const [message,setMessage]=useState('');
  const [pending,setPending]=useState<FashionItem|null>(null);
+ useEffect(()=>{setPending(null)},[prices]);
  const panel=useRef<HTMLDivElement>(null);
  const tabBar=useRef<HTMLElement>(null);
  useEffect(()=>{const bar=tabBar.current;const active=bar?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');if(bar&&active){const left=active.getBoundingClientRect().left-bar.getBoundingClientRect().left+bar.scrollLeft;if(left<bar.scrollLeft)bar.scrollLeft=left;else if(left+active.offsetWidth>bar.scrollLeft+bar.clientWidth)bar.scrollLeft=left+active.offsetWidth-bar.clientWidth;}},[category]);
  useEffect(()=>{if(!pending)return;const listener=(e:KeyboardEvent)=>{if(e.key==='Escape')setPending(null)};window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener)},[pending]);
  const owned=(i:FashionItem)=>i.price===0||!!profile.inventory?.includes('fashion:'+i.id);
  const change=(l:Look)=>{setPrevious(draft);setDraft(l);setMessage('');setPending(null)};
- const unowned=fashionItems.filter(i=>draft.slots[i.slot]===i.id&&!owned(i));
+ const unowned=pricedItems.filter(i=>draft.slots[i.slot]===i.id&&!owned(i));
  const choose=(i:FashionItem)=>change({...draft,slots:{...draft.slots,[i.slot]:i.id}});
  const remove=(slot:string)=>{const s={...draft.slots};delete s[slot];change({...draft,slots:s})};
- const colorItem=fashionItems.find(i=>i.slot===category&&i.id===draft.slots[category]&&i.price===0&&i.recolorable);
+ const colorItem=pricedItems.find(i=>i.slot===category&&i.id===draft.slots[category]&&i.price===0&&i.recolorable);
  const colorSlot=clothingSlots.find(s=>s===category);
  const currentColor=colorSlot?draft.clothingColors?.[colorSlot]||colorItem?.defaultColor||'#ffffff':'#ffffff';
  const setColor=(color:string)=>{if(colorSlot&&colorItem)change({...draft,clothingColors:{...draft.clothingColors,[colorSlot]:color}})};
  const resetColor=()=>{if(!colorSlot)return;const next={...draft.clothingColors};delete next[colorSlot];change({...draft,clothingColors:next})};
- const random=()=>{const s:Record<string,string>={};for(const [slot] of slots){const opts=fashionItems.filter(i=>i.slot===slot&&owned(i));if(opts.length&&(slot==='hair'||slot==='top'||slot==='bottom'||Math.random()>.45))s[slot]=opts[Math.floor(Math.random()*opts.length)].id;}change({...draft,slots:s})};
+ const random=()=>{const s:Record<string,string>={};for(const [slot] of slots){const opts=pricedItems.filter(i=>i.slot===slot&&owned(i));if(opts.length&&(slot==='hair'||slot==='top'||slot==='bottom'||Math.random()>.45))s[slot]=opts[Math.floor(Math.random()*opts.length)].id;}change({...draft,slots:s})};
  const visibleTabs=tabs.filter(t=>mode==='avatar'||(t.id!=='skin'&&t.id!=='face'));
  const currentIndex=visibleTabs.findIndex(t=>t.id===category);
  const switchTab=(id:string)=>{setCategory(id);setPending(null);if(panel.current)panel.current.scrollTop=0};
  const renderItems=(slot:string)=>{
-  const visible=fashionItems.filter(i=>i.slot===slot&&(mode!=='wardrobe'||owned(i)));
+  const visible=pricedItems.filter(i=>i.slot===slot&&(mode!=='wardrobe'||owned(i)));
   return <div className="vm-fashion-items">
    <button type="button" className="vm-fashion-none" onClick={()=>remove(slot)} aria-pressed={!draft.slots[slot]}><Ban size={25}/><small>{slot==='top'||slot==='bottom'?'Mặc định':'Không dùng'}</small></button>
    {visible.map(i=>{const active=draft.slots[i.slot]===i.id;return <div key={i.id} className={`vm-fashion-item${active?' selected':''}`}>
@@ -79,6 +85,7 @@ export default function AvatarStudio({profile,onSave,onBuy,mode}:{profile:Profil
    <div className="vm-fashion-actions"><button type="button" onClick={random} title="Phối ngẫu nhiên"><Shuffle size={17}/><span>Ngẫu nhiên</span></button><button type="button" disabled={!previous} onClick={()=>{if(previous){setDraft(previous);setPrevious(null);setPending(null);setMessage('')}}}><Undo2 size={17}/><span>Hoàn tác</span></button><button type="button" onClick={()=>change(defaultLook())}><RotateCcw size={17}/><span>Mặc định</span></button></div>
    <button type="button" className="vm-fashion-save" disabled={unowned.length>0} onClick={save}><Check size={18}/> Hoàn tất</button>
    {unowned.length>0&&<div className="vm-fashion-preview-lock"><p>Đang thử {unowned.length} món chưa sở hữu.</p><button type="button" onClick={()=>setPending(unowned[0])}>Mở khóa {unowned[0].name}</button></div>}
+   {mode==='wardrobe'&&onPresets&&<div className="vm-outfit-presets"><h4>Bộ đồ yêu thích ({(profile.presets||[]).length}/6)</h4><div><input maxLength={24} value={presetName} placeholder="Tên bộ đồ" onChange={e=>setPresetName(e.target.value)}/><button type="button" disabled={!presetName.trim()||unowned.length>0||(profile.presets||[]).length>=6} onClick={()=>{if(onPresets([...(profile.presets||[]),{name:presetName.trim(),look:allowedLook(draft,profile.inventory)}]))setPresetName('')}}>Lưu bộ đồ</button></div>{(profile.presets||[]).map((p,i)=><div key={i}><button type="button" onClick={()=>change(allowedLook(p.look,profile.inventory))}>{p.name}</button><button type="button" aria-label={`Xóa ${p.name}`} onClick={()=>onPresets((profile.presets||[]).filter((_,j)=>i!==j))}>×</button></div>)}</div>}
    {message&&<p role="status" className="vm-fashion-note">{message}</p>}
   </div>
   <div className="vm-fashion-controls">

@@ -1,0 +1,26 @@
+# VocabMaster 7.0 — patch tổng hợp 6.8–7.0
+
+Nền: VocabMaster_6_7_FULL_Fashion_Rewards.zip. ZIP này CHỈ chứa file mới và file sửa; không phải bản full. Không xóa src/public hiện có.
+
+## Cập nhật trên MacBook
+1. Sao lưu folder VocabMaster và Rules đang dùng. Dừng Vite.
+2. Giải nén ZIP vào thư mục riêng. Mở Terminal tại thư mục vừa giải nén (nơi có src, public, firestore.rules), chạy `rsync -av src/ ~/VocabMaster/src/` và `rsync -av public/ ~/VocabMaster/public/` và `rsync -av tests/ ~/VocabMaster/tests/`. Không dùng `--delete`. Không kéo thả cả folder rồi chọn Replace. Không chép đè .git, node_modules, .env hoặc package.json. Nếu folder dự án khác ~/VocabMaster, sửa đích cho đúng.
+3. Đối chiếu Rules đang triển khai với firestore.rules trong ZIP; bản này dựa trên Rules 6.7, thêm quyền teacher_gifts và config/fashion_prices, bổ sung 4 trường thống kê vocab_results. Nếu đã tùy chỉnh Rules riêng, gộp thay đổi thay vì ghi đè. Publish Rules trước khi dùng bản 7.0 để tránh bị từ chối đồng bộ. Không mở quyền ghi ví hoặc gửi quà cho toàn bộ học sinh.
+4. Tại ~/VocabMaster chạy `npm run build`, `node tests/avatar-profile-test.mjs`, `node tests/pet-studio-test.mjs`, `node tests/phase70-test.mjs`, `npm run dev`. Không có dependency mới.
+5. Dùng tài khoản giáo viên và học sinh thử nghiệm. Chỉ deploy sau khi kiểm tra các chức năng cũ và mới.
+
+## Phase 6.8
+- Giáo viên > Quản lý phần thưởng: lọc lớp, chọn học sinh, xem avatar/pet, XP, level, xu đã đồng bộ, lịch sử giao dịch; gửi quà xu (1–1000 mỗi lần) hoặc vật phẩm thời trang trả phí cho một hoặc nhiều học sinh; nhập lý do; chỉnh giá các vật phẩm thời trang trả phí (1–9999 xu). Không đổi ID vật phẩm và không thu phí các vật phẩm miễn phí.
+- Quà lưu riêng trong teacher_gifts, được nhận trong transaction đồng bộ profile và đánh dấu đã nhận. Nếu học sinh chưa liên kết UID, quà chờ đến khi liên kết; số dư local không được giáo viên xem từ xa. Chọn học sinh trong bảng để nhập UID do chính học sinh cung cấp qua Thế giới nhỏ > thông tin liên kết. Không gán UID đã dùng hoặc ghi đè UID có sẵn; tải lại danh sách sau khi liên kết. Không tự gán mã học sinh với UID ẩn danh. Đồng bộ mỗi 45 giây khi trang đang mở, có mạng, đã liên kết và không bị chặn. Nếu cần, nhấn Thử đồng bộ lại.
+- Tặng cả lớp theo nhóm 10 ghi để giới hạn truy cập Rules; nếu lỗi giữa chừng, kiểm tra quà đã gửi trước khi gửi lại. Không có tính năng chuyển xu giữa học sinh. Giá mới được cập nhật khi Fashion Shop nhận snapshot; offline hoặc thiếu quyền thì dùng giá mặc định, chưa có kiểm tra giá phía máy chủ. Thay đổi giá chỉ áp dụng Fashion Shop, không áp dụng toàn bộ Pet/Room Shop.
+
+## Phase 6.9
+- Quiz/Spelling xem lại câu đã qua (chỉ đọc), quay lại câu đang làm, không mở câu tương lai; lưu câu đã làm trong draft local và hiển thị danh sách cần ôn sau khi hoàn thành. Draft cũ chưa có lịch sử đáp án cụ thể vẫn xem từ và nghĩa được. Không tăng điểm khi xem lại.
+- Treasure Hunt, Word Café che từ trong ví dụ, bỏ câu thiếu gợi ý hợp lệ, hạn chế alt text tiết lộ từ; không đảm bảo phát hiện mọi biến thể từ hoặc văn bản nhúng trong ảnh. Các mode game cũ vẫn giữ cơ chế tính điểm riêng. Quiz/Spelling bỏ hint đếm chữ và chữ đầu, dùng ngữ cảnh an toàn hoặc lời hướng dẫn chung. Matching không tiết lộ chữ đầu.
+- Âm thanh dùng chung, tự đọc từ lúc đáp án đã lộ trong Quiz/Spelling/Matching, Treasure Hunt, Word Café, NomNom, Builder/Fishing/Runner; không đọc trước khi tiết lộ đáp án. Safari có thể chặn phát tự động. Không sửa cơ chế chấm bài Grammar Practice vốn có.
+- Vocabulary Test: chấm đáp án phân tách | hoặc ; và acceptedAnswers nhất quán giữa tổng điểm và từng câu; khóa nộp trong lúc lưu, nếu lỗi giữ câu trả lời, cuộn đến kết quả khi lưu thành công. Thống kê câu sai của GV gồm cả Vocabulary Test và Grammar có dữ liệu chi tiết. Rules bổ sung các trường first/second/missed/hinted đang được App gửi để cho phép cập nhật lần làm tiếp theo.
+
+## Phase 7.0
+- 138 lớp PNG mini 256×256 cho avatar nhỏ, thay cho tải lớp 1024×1024 ở thanh thông tin; giữ nguyên layer lớn cho Studio và màn hình ăn mừng. Giảm chuyển động khi prefers-reduced-motion. Hủy timer đồng bộ thừa sau khi thành công. Khi ghi điểm thất bại có thông báo.
+- Kiểm tra TypeScript: 0 lỗi báo cáo; App.tsx vẫn có @ts-nocheck từ 6.7, không coi đây là kiểm tra strict toàn bộ. Test avatar-profile, pet-studio và phase70 đều đạt. Vite build đã thử nhưng lỗi thiếu @rolldown/binding-linux-x64-gnu trong node_modules có native binding macOS ARM; chưa có bundle build thành công. Không cài dependency mới. Chưa kiểm tra trình duyệt/iPad/Firebase emulator hoặc live, chưa xác nhận Rules compile hay transaction đồng thời trên Firebase.
+- Các quyền cũ với dữ liệu kết quả học sinh còn rộng; giữ nguyên để không phá luồng đăng nhập hiện tại. Ví Coins hiện vẫn do client tạo/ghi phần thưởng và giao dịch; Rules chưa xác minh mọi phép cộng/trừ hoặc tính chính xác của điểm. Quà giáo viên có phân quyền riêng nhưng không phải hệ thống chống gian lận toàn diện. Liên kết UID ẩn danh không thay thế đăng nhập đa thiết bị ổn định. Autosave/resume của bài học vẫn lưu local, chưa đồng bộ tiến độ dở dang giữa thiết bị. Chưa sửa tất cả module cũ, chưa triển khai backend tin cậy; phase 7.0 là bản hardening từng phần, không phải chứng nhận production-ready.

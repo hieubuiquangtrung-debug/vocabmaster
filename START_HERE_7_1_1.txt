@@ -1,0 +1,6 @@
+VocabMaster 7.1.1 FULL — Dùng mã học sinh CŨ, không PIN, không cấp mã mới.
+Đọc UPDATE_7_1_1.md. Giữ .git, .vercel, .env*, node_modules của project hiện tại.
+Cập nhật cả src/public/api/server và file cấu hình. npm install --include=dev && npm run build.
+Publish firestore.rules mới, cấu hình FIREBASE_SERVICE_ACCOUNT_JSON trên Vercel nếu chưa có, redeploy.
+Học sinh nhập đúng mã cũ (phân biệt hoa/thường), tự liên kết khi đăng nhập. Không cần thao tác cấp mã.
+Test trên site đã deploy hoặc npm run dev:account. npm run dev đơn thuần không có API.

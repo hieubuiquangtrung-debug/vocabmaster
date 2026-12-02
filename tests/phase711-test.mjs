@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {normalizeStudentCode,validCode,credentialKey,SCHEME,MAX_FAILURES,WINDOW_MS,rateKey,resolveAccount} from '../server/student-roster-login.js';
+assert.equal(normalizeStudentCode('  5A1_Nam01  '),'5A1_Nam01');assert(validCode('001'));assert(!validCode('a/b'));assert(!validCode('..'));
+// Firestore transaction contract mock: real migration logic, no live services.
+const records=new Map();const db={collection:n=>({doc:k=>`${n}/${k}`}),runTransaction:async fn=>{const writes=[];const tx={get:async k=>({exists:records.has(k),data:()=>records.get(k)}),set:(k,v)=>writes.push(()=>records.set(k,v)),update:(k,v)=>writes.push(()=>records.set(k,{...records.get(k),...v})),delete:k=>writes.push(()=>records.delete(k))};const result=await fn(tx);writes.forEach(f=>f());return result;}};
+const code='5A1_Nam01',r='roster/'+code,s='student_credentials/'+credentialKey(code),oldKey='a'.repeat(64);records.set(r,{name:'Student',code,authUid:'legacy',accountReady:true,accountScheme:'login-code-v1'});records.set(s,{scheme:'login-code-v1',uid:'legacy',loginKey:oldKey});records.set('student_login_keys/'+oldKey,{studentCode:code});records.set('profile/'+code,{coins:120});
+const login=(c,ip='192.0.2.1',now=10000)=>resolveAccount(db,c,ip,'test-secret',now,()=>now);
+const first=await login(code);assert.match(first.uid,/^vm_student_[0-9a-f]{48}$/);assert.equal(records.get(r).authUid,first.uid);assert.equal(records.get(r).accountScheme,SCHEME);assert.equal(records.get(r).name,'Student');assert(!records.has('student_login_keys/'+oldKey));assert.equal(records.get('profile/'+code).coins,120);assert.equal((await login(code,'192.0.2.2')).uid,first.uid);
+assert((await login('5A1_NAM01')).invalid);for(let i=1;i<MAX_FAILURES;i++)assert((await login('wrong')).invalid);assert((await login(code)).locked);assert.equal((await login(code,'192.0.2.1',10000+WINDOW_MS)).uid,first.uid);assert.notEqual(rateKey('192.0.2.1','a'),rateKey('192.0.2.1','b'));
+records.set('roster/0002',{code:'0002',name:'Second'});assert.notEqual((await login('0002','192.0.2.2')).uid,first.uid);
+const rules=fs.readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');assert(rules.includes('match /student_login_limits/{key} { allow read, write: if false; }'));assert(rules.includes("== 'roster-code-v1'"));
+const app=fs.readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');assert(!app.includes('studentPin'));assert(app.includes('setLoginCode(e.target.value)'));assert(app.includes('setStudentCode(code);setSessionStudent(code)'));
+console.log('PASS: existing case-sensitive code, first-login migration, stable cross-device UID, old index removal, preserved roster/profile, wrong-code limits and expiry, protected rules (static). Transaction mock only; no live Firebase tests.');

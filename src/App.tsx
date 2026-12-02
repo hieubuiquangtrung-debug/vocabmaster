@@ -1,4 +1,9 @@
 // @ts-nocheck
+import {playArcadeSound,speakLearningWord} from './ArcadeSound';
+import TeacherRewards from './TeacherRewards';
+import {studentLogin} from './StudentAccount';
+import {useAnswerDraft} from './useAnswerDraft';
+import {contentSignature} from './CloudDraft';
 import './teacher-results.css';
 import TestNavigation from './TestNavigation';
 import './rainbow-grammar.css';
@@ -55,13 +60,12 @@ import ArcadeStudentHome from './ArcadeStudentHome';
 import { ArcadePlayerHub, ArcadeCompanion } from './ArcadeRewards';
 import { AvatarIdentity } from './AvatarStudio';
 import { awardPracticeXP } from './ArcadeRewards';
+import {celebrateCompletion} from './LivingAvatar';
 import { ArcadeMiniGames } from './ArcadeMiniGames';
 import { LearningAnalytics } from './LearningAnalytics';
 import { initializeApp } from 'firebase/app';
 import { 
   getAuth,
-  signInAnonymously,
-  signInWithCustomToken,
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged
@@ -99,131 +103,8 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'vocab-master-app';
-const playAudioFeedback = (type) => {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    if (type === 'correct') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
-      osc.frequency.exponentialRampToValueAtTime(659.25, ctx.currentTime + 0.1); // E5
-      osc.frequency.exponentialRampToValueAtTime(783.99, ctx.currentTime + 0.2); // G5
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
-      osc.start(ctx.currentTime);
-      osc.stop(ctx.currentTime + 0.35);
-    } else if (type === 'incorrect') {
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(220, ctx.currentTime); // A3
-      osc.frequency.exponentialRampToValueAtTime(164.81, ctx.currentTime + 0.2); // E3
-      gain.gain.setValueAtTime(0.2, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
-      osc.start(ctx.currentTime);
-      osc.stop(ctx.currentTime + 0.3);
-    } else if (type === 'flip') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(400, ctx.currentTime);
-      gain.gain.setValueAtTime(0.05, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
-      osc.start(ctx.currentTime);
-      osc.stop(ctx.currentTime + 0.08);
-    }
-  } catch (e) {
-    // Audio context not allowed or failed
-  }
-};
-
-const speakWord = (text, lang = 'en-US') => {
-  if (!('speechSynthesis' in window) || !text?.trim()) {
-    return;
-  }
-
-  const synth = window.speechSynthesis;
-
-  synth.cancel();
-
-  const utterance = new SpeechSynthesisUtterance(text.trim());
-  utterance.lang = lang;
-  utterance.rate = 0.9;
-  utterance.volume = 1;
-  utterance.pitch = 1;
-
-  const speak = () => {
-    try {
-      synth.speak(utterance);
-    } catch (error) {
-      console.error('Speech playback error:', error);
-    }
-  };
-
-  const voices = synth.getVoices();
-
-  if (voices.length > 0) {
-    const preferredVoice = voices.find(
-      voice => voice.lang.toLowerCase() === lang.toLowerCase()
-    );
-
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
-    }
-
-    window.setTimeout(speak, 100);
-  } else {
-    synth.onvoiceschanged = () => {
-      synth.onvoiceschanged = null;
-      window.setTimeout(speak, 100);
-    };
-
-    window.setTimeout(() => {
-      if (!synth.speaking && !synth.pending) {
-        synth.onvoiceschanged = null;
-        speak();
-      }
-    }, 1000);
-  }
-};
-
-
-const Confetti = () => {
-  const pieces = Array.from({ length: 40 });
-  return (
-    <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
-      {pieces.map((_, i) => {
-        const left = Math.random() * 100;
-        const size = Math.random() * 10 + 6;
-        const animDuration = Math.random() * 2 + 2;
-        const delay = Math.random() * 0.5;
-        const bgColors = ['#f43f5e', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899'];
-        const color = bgColors[Math.floor(Math.random() * bgColors.length)];
-        return (
-          <div
-            key={i}
-            className="absolute top-0 rounded-sm animate-bounce"
-            style={{
-              left: `${left}%`,
-              width: `${size}px`,
-              height: `${size * 1.5}px`,
-              backgroundColor: color,
-              opacity: 0.8,
-              transform: `rotate(${Math.random() * 360}deg)`,
-              animation: `fall ${animDuration}s ease-out ${delay}s infinite`
-            }}
-          />
-        );
-      })}
-      <style>{`
-        @keyframes fall {
-          0% { transform: translateY(-10px) rotate(0deg); opacity: 1; }
-          100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
-        }
-      `}</style>
-    </div>
-  );
-};
+const playAudioFeedback = (type) => playArcadeSound(type==='incorrect'?'wrong':type==='flip'?'tap':type==='correct'?'correct':'tap');
+const speakWord = (text,lang='en-US') => speakLearningWord(text,lang);
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -431,7 +312,12 @@ const [selectedResultIds, setSelectedResultIds] = useState<string[]>([]);
   
   // Student state
   const [studentName, setStudentName] = useState(() => localStorage.getItem('vocab_student_name') || '');
-  const [studentCode, setStudentCode] = useState('');
+  const [studentCode, setStudentCode] = useState(() => localStorage.getItem('vocab_student_code') || '');
+  const [loginCode,setLoginCode]=useState('');
+  const [studentLoginBusy,setStudentLoginBusy]=useState(false);
+  const [studentLoginError,setStudentLoginError]=useState('');
+  const [authReady,setAuthReady]=useState(false);
+  const [sessionStudent,setSessionStudent]=useState('');
 const [studentClass, setStudentClass] = useState('');
 const [isStudentVerified, setIsStudentVerified] = useState(false);
 const [studentStages, setStudentStages] = useState([]);
@@ -451,30 +337,7 @@ const [isImportingVocabulary, setIsImportingVocabulary] = useState(false);
 const [importedTerms, setImportedTerms] = useState([]);
 const [vocabImportError, setVocabImportError] = useState('');
 
-  // Load student roster from Firestore
-  // Load student roster from Firestore
-useEffect(() => {
-  const loadRoster = async () => {
-    try {
-      const snapshot = await getDocs(collection(db, 'roster'));
-
-      const students = snapshot.docs.map((studentDoc) => ({
-        id: studentDoc.id,
-        ...studentDoc.data()
-      }));
-
-      setRoster(students);
-    } catch (error) {
-      console.error('Load roster error:', error);
-    }
-  };
-
-  if (user && isTeacherLoggedIn) {
-    loadRoster();
-  } else {
-    setRoster([]);
-  }
-}, [user, isTeacherLoggedIn]);
+  useEffect(()=>{if(!user||!isTeacherLoggedIn){setRoster([]);return;}return onSnapshot(collection(db,'roster'),snap=>setRoster(snap.docs.map(d=>({id:d.id,...d.data()}))),error=>console.error('Load roster error',error));},[user,isTeacherLoggedIn]);
 
   // Add or edit a student
   const handleRosterFileChange = async (e) => {
@@ -807,63 +670,18 @@ const clearVocabularyProgress = () => {
  
   const [copiedLink, setCopiedLink] = useState(false);
 const verifyStudentCode = async () => {
-  const code = studentCode.trim();
-
-  if (!code) {
-    alert('Vui lòng nhập mã học sinh.');
-    return;
-  }
-
-  try {
-    // Đảm bảo Student đã có Firebase Anonymous Auth
-    if (!auth.currentUser) {
-      await signInAnonymously(auth);
-    }
-
-    const studentRef = doc(db, 'roster', code);
-    const studentSnap = await getDoc(studentRef);
-
-    if (!studentSnap.exists()) {
-      setIsStudentVerified(false);
-      setStudentName('');
-      setStudentClass('');
-      setStudentStages([]);
-
-      alert('Mã học sinh không tồn tại. Vui lòng kiểm tra lại.');
-      return;
-    }
-
-    const studentData = studentSnap.data();
-const currentUser = auth.currentUser;
-
-if (!currentUser) {
-  alert('Không thể xác thực tài khoản. Vui lòng thử lại.');
-  return;
-}
-
-// Không kiểm tra hoặc ghi đè authUid.
-// Tiếp tục đăng nhập bằng mã học sinh đã xác minh trong roster.
-
-// Load thông tin học sinh
-setStudentName(studentData.name || '');
-    setStudentClass(studentData.className || '');
-    setStudentStages(studentData.stages || []);
-    setIsStudentVerified(true);
-
-    localStorage.setItem('vocab_student_code', code);
-    localStorage.setItem(
-      'vocab_student_name',
-      studentData.name || ''
-    );
-    localStorage.setItem(
-      'vocab_student_class',
-      studentData.className || ''
-    );
-
-  } catch (error) {
-    console.error('Student verification error:', error);
-    alert('Không thể kiểm tra mã học sinh. Vui lòng thử lại.');
-  }
+  if(studentLoginBusy)return;
+  const code=loginCode.trim();
+  if(!code||code.length>128){setStudentLoginError('Vui lòng nhập mã học sinh.');return;}
+  setStudentLoginBusy(true);setStudentLoginError('');
+  try { await studentLogin(auth,code);setLoginCode(''); }
+  catch(error){setStudentLoginError(error?.message||'Không đăng nhập được.');}
+  finally{setStudentLoginBusy(false);}
+};
+const logoutAccount=async()=>{
+  setIsStudentVerified(false);setSessionStudent('');setIsTeacherLoggedIn(false);setMode('student');setActiveStudyMode('menu');setLoginCode('');setStudentLoginError('');setStudentName('');setStudentClass('');setStudentStages([]);setStudentCode('');
+  for(const k of ['vocab_student_code','vocab_student_name','vocab_student_class'])localStorage.removeItem(k);
+  await signOut(auth);
 };
   const handleTeacherLogin = async (e) => {
   e.preventDefault();
@@ -877,61 +695,37 @@ setStudentName(studentData.name || '');
       teacherPassword
     );
 
-    setIsTeacherLoggedIn(true);
-    setMode('teacher');
     setTeacherPassword('');
   } catch (error) {
     console.error('Teacher login error:', error);
     setTeacherLoginError('Email hoặc mật khẩu không đúng.');
   }
 };
-useEffect(() => {
-  const initAuth = async () => {
-    try {
-      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-        await signInWithCustomToken(auth, __initial_auth_token);
-      } else {
-        await signInAnonymously(auth);
-      }
-    } catch (err) {
-      console.error("Auth error:", err);
-    }
-  };
-
-  initAuth();
-
-  const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-    setUser(currentUser);
-
-    if (!currentUser) return;
-
-    try {
-      const groupsRef = doc(
-        db,
-        'artifacts',
-        appId,
-        'public',
-        'data',
-        'config',
-        GROUPS_DOC_ID
-      );
-
-      const groupsSnap = await getDoc(groupsRef);
-
-      if (groupsSnap.exists()) {
-        const data = groupsSnap.data();
-
-        if (Array.isArray(data.groups)) {
-          setGroupOptions(data.groups);
-        }
-      }
-    } catch (error) {
-      console.error('Error loading vocabulary groups:', error);
-    }
-  });
-
-  return () => unsubscribe();
-}, []);
+useEffect(()=>{
+ let generation=0;let stopRoster=null;
+ const unsubscribe=onAuthStateChanged(auth,async currentUser=>{
+   const g=++generation;stopRoster?.();stopRoster=null;
+   setUser(null);setIsStudentVerified(false);setSessionStudent('');setIsTeacherLoggedIn(false);setResults([]);setVocabTestResults([]);setSets([]);setVocabTests([]);setAuthReady(false);
+   try{
+     if(!currentUser||currentUser.isAnonymous){setMode(m=>m==='teacher'?'student':m);setActiveStudyMode('menu');if(currentUser?.isAnonymous)await signOut(auth);return;}
+     const claims=(await currentUser.getIdTokenResult()).claims;if(g!==generation)return;
+     if(typeof claims.studentCode==='string'){
+       const code=claims.studentCode;const r=doc(db,'roster',code);const snap=await getDoc(r);if(g!==generation)return;
+       if(!snap.exists()||snap.data().authUid!==currentUser.uid||snap.data().accountReady!==true||snap.data().accountScheme!=='roster-code-v1')throw Error('Phiên học sinh đã hết hiệu lực.');
+       const apply=s=>{if(g!==generation)return;const d=s.data();if(!s.exists()||d.authUid!==currentUser.uid||d.accountReady!==true||d.accountScheme!=='roster-code-v1'){void signOut(auth);return;}setStudentCode(code);setSessionStudent(code);setStudentName(d.name||'');setStudentClass(d.className||'');setStudentStages(d.stages||[]);setIsStudentVerified(true);localStorage.setItem('vocab_student_code',code);};
+       apply(snap);setMode('student');setActiveStudyMode('menu');setUser(currentUser);
+       stopRoster=onSnapshot(r,apply,()=>{if(g===generation)void signOut(auth)});
+     }else{
+       const teacher=await getDoc(doc(db,'teachers',currentUser.uid));if(g!==generation)return;
+       if(!teacher.exists())throw Error('Tài khoản không có quyền giáo viên.');
+       setIsTeacherLoggedIn(true);setMode('teacher');setUser(currentUser);
+     }
+     try{const groups=await getDoc(doc(db,'artifacts',appId,'public','data','config',GROUPS_DOC_ID));if(g===generation&&Array.isArray(groups.data()?.groups))setGroupOptions(groups.data().groups);}catch(error){console.error('Không tải được nhóm',error);}
+   }catch(error){if(g===generation){setStudentLoginError('Phiên không hợp lệ hoặc chưa cấu hình quyền Firebase. Hãy đăng nhập lại.');setTeacherLoginError('Không xác thực được quyền giáo viên.');await signOut(auth);}}
+   finally{if(g===generation)setAuthReady(true);}
+ });
+ return()=>{generation++;stopRoster?.();unsubscribe();};
+},[]);
 useEffect(() => {
   if (!user) return;
 
@@ -991,7 +785,7 @@ useEffect(() => {
     'vocab_test_results'
   );
 
-  const unsubTestResults = onSnapshot(
+  const unsubTestResults = isTeacherLoggedIn ? onSnapshot(
     testResultsRef,
     (snapshot) => {
       const resultsData = [];
@@ -1008,7 +802,7 @@ useEffect(() => {
     (error) => {
       console.error('Error fetching vocabulary test results:', error);
     }
-  );
+  ) : () => {};
   const unsubSets = onSnapshot(
     setsRef,
     (snapshot) => {
@@ -1319,7 +1113,7 @@ const setPayload = {
   localStorage.setItem('vocab_student_code', studentCode);
   localStorage.setItem('vocab_student_name', studentName);
   localStorage.setItem('vocab_student_class', studentClass);
-  if (activeSet) awardPracticeXP(studentCode, activeSet.id, String(scoreData.mode || 'practice'), Number(scoreData.score || 0), Number(scoreData.total || 0));
+  if (activeSet && !scoreData.rewardHandled) awardPracticeXP(studentCode, activeSet.id, String(scoreData.mode || 'practice'), Number(scoreData.score || 0), Number(scoreData.total || 0));
   if (activeSet) recordStudyOutcome(studentCode, activeSet, scoreData);
   setLatestScoreData(scoreData);
   setActiveStudyMode('completed');
@@ -1424,6 +1218,7 @@ const setPayload = {
 
   } catch (err) {
     console.error("Error saving tracking:", err);
+    alert("Chưa lưu được kết quả học tập lên Firebase. Hãy kiểm tra kết nối và quyền lưu kết quả.");
   }
 };
 
@@ -1450,8 +1245,8 @@ const setPayload = {
           </button>
           <div className="vm-aurora-art" aria-hidden="true"><span className="vm-aurora-orbit"/><span className="vm-aurora-gem">💎</span><span className="vm-aurora-rocket">🚀</span><span className="vm-aurora-star">🌟</span><span className="vm-aurora-spark">✦</span><span className="vm-aurora-spark second">✧</span></div>
           <div className="vm-aurora-switch" role="group" aria-label="Chọn vai trò">
-            <button type="button" aria-pressed={mode === 'student'} onClick={() => { setMode('student'); setActiveStudyMode('menu'); }}><span aria-hidden="true">🎮</span> Học sinh</button>
-            <button type="button" aria-pressed={mode !== 'student'} onClick={() => { if (isTeacherLoggedIn) { setMode('teacher'); setIsCreatingSet(false); } else { setMode('teacher-login'); } }}><span aria-hidden="true">🎓</span> Giáo viên</button>
+            <button type="button" aria-pressed={mode === 'student'} onClick={() => { if(isTeacherLoggedIn){void logoutAccount();}else{setMode('student');setActiveStudyMode('menu');} }}><span aria-hidden="true">🎮</span> Học sinh</button>
+            <button type="button" aria-pressed={mode !== 'student'} onClick={() => { if (isTeacherLoggedIn) { setMode('teacher'); setIsCreatingSet(false); } else if(isStudentVerified){void logoutAccount().then(()=>setMode('teacher-login'));} else { setMode('teacher-login'); } }}><span aria-hidden="true">🎓</span> Giáo viên</button>
           </div>
         </div>
       </header>
@@ -1459,7 +1254,7 @@ const setPayload = {
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
        
-        {mode === 'teacher-login' ? (
+        {!authReady ? <p role="status">Đang xác thực tài khoản…</p> : mode === 'teacher-login' ? (
   <TeacherLogin
     teacherEmail={teacherEmail}
     setTeacherEmail={setTeacherEmail}
@@ -1546,7 +1341,7 @@ setRosterStages={setRosterStages}
 </>
         ) : (
           /* ================= STUDENT MODE ================= */
-          <StudentArea
+          <StudentArea key={sessionStudent||'guest'}
             db={db}
             appId={appId}
             studentStages={studentStages}
@@ -1559,10 +1354,10 @@ setRosterStages={setRosterStages}
             studentName={studentName}
             setStudentName={setStudentName}
             studentCode={studentCode}
-setStudentCode={setStudentCode}
 studentClass={studentClass}
 isStudentVerified={isStudentVerified}
 verifyStudentCode={verifyStudentCode}
+loginCode={loginCode} setLoginCode={setLoginCode} studentLoginBusy={studentLoginBusy} studentLoginError={studentLoginError} logoutAccount={logoutAccount}
             activeStudyMode={activeStudyMode}
             setActiveStudyMode={setActiveStudyMode}
             handleSaveScore={handleSaveScore}
@@ -2525,7 +2320,7 @@ const handleDeleteSelectedResults = async () => {
               <div className="tp-brand"><span>✦</span> Teacher Studio <small>PRO WORKSPACE</small></div>
               {[
                 {label:'Không gian làm việc',items:[['overview','🏠','Tổng quan'],['sets','📚','Từ vựng'],['grammar','🧠','Ngữ pháp'],['tests','📝','Bài kiểm tra']]},
-                {label:'Quản lý & theo dõi',items:[['roster','👥','Học sinh & lớp'],['leaderboard','🏆','Kết quả học tập'],['analytics','📊','Phân tích & báo cáo']]}
+                {label:'Quản lý & theo dõi',items:[['roster','👥','Học sinh & lớp'],['leaderboard','🏆','Kết quả học tập'],['analytics','📊','Phân tích & báo cáo'],['rewards-control','🎁','Quản lý phần thưởng']]}
               ].map(group=><div className="tp-nav-group" key={group.label}><p>{group.label}</p>{group.items.map(([id,emoji,label])=><button type="button" key={id} aria-current={activeTab===id?'page':undefined} onClick={()=>setActiveTab(id)} className={activeTab===id?'tp-active':''}><span aria-hidden="true">{emoji}</span><span>{label}</span></button>)}</div>)}
             </nav>
             <div className="tp-content" key="teacher-content">
@@ -2555,6 +2350,8 @@ const handleDeleteSelectedResults = async () => {
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="font-black text-slate-800">🏫 Lớp học</h3><div className="mt-3 flex flex-wrap gap-2">{Array.from(new Set(roster.map((r:any)=>String(r.className||'').trim()).filter(Boolean))).map((name:any)=><button key={name} type="button" onClick={()=>{setRosterSearch(name);setActiveTab('roster');}} className="rounded-xl bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-700 hover:bg-indigo-100">{name}</button>)}{classCount===0&&<p className="text-sm text-slate-500">Chưa có lớp nào.</p>}</div></div>
     </div>
   </section>
+) : activeTab === 'rewards-control' ? (
+  <TeacherRewards db={db} appId={appId} roster={roster}/>
 ) : activeTab === 'analytics' ? (
   <TeacherInsights db={db} appId={appId} roster={roster} vocabResults={results} testResults={vocabTestResults} sets={sets} />
 ) : activeTab === 'grammar' ? (
@@ -3552,7 +3349,7 @@ const handleDeleteSelectedResults = async () => {
                 >
                   <div>
                     <label className="block text-sm font-semibold text-slate-600 mb-1">
-                      Mã học sinh
+                      Mã đăng nhập
                     </label>
                     <input
                       required
@@ -3841,20 +3638,22 @@ function StudentArea({
   studentName,
   setStudentName,
   studentCode,
-  setStudentCode,
   studentClass,
   isStudentVerified,
-  verifyStudentCode,
+  verifyStudentCode, loginCode, setLoginCode, studentLoginBusy, studentLoginError, logoutAccount,
   activeStudyMode,
   setActiveStudyMode,
   handleSaveScore,
   latestScoreData
 }) {
   const [showStudentProgress, setShowStudentProgress] = useState(false);
+  const [showLoginCode, setShowLoginCode] = useState(true);
   const [selectedTestId, setSelectedTestId] = useState('');
   
 const [testAnswers, setTestAnswers] = useState({});
 const [testSubmitted, setTestSubmitted] = useState(false);
+const [testSavingResult,setTestSavingResult]=useState(false);
+const testSubmitLock=useRef(false);
 const [testScoreData, setTestScoreData] = useState(null);
 
 useEffect(() => {
@@ -3865,8 +3664,10 @@ useEffect(() => {
 const selectedTest = vocabTests.find(
   (test) => test.id === selectedTestId
 );
+const testDraft=useAnswerDraft({db,appId,code:isStudentVerified?studentCode:'',id:activeStudyMode==='assigned-test'&&selectedTest?selectedTest.id:'',mode:'vocab-test',signature:contentSignature(selectedTest?.questions||[]),answers:testAnswers,setAnswers:setTestAnswers,submitted:testSubmitted});
 
 const handleSubmitAssignedTest = async () => {
+  if (testSubmitted || testSubmitLock.current || !testDraft.ready) return;
   if (!selectedTest || !activeSet || !isStudentVerified) {
     alert('Vui lòng xác nhận mã học sinh và chọn bài kiểm tra.');
     return;
@@ -3881,9 +3682,7 @@ const handleSubmitAssignedTest = async () => {
   const answerDetails = questions.map((question, index) => {
     const studentAnswer = String(testAnswers[index] || '').trim();
     const correctAnswer = String(question.answer || '').trim();
-const isCorrect = correctAnswer
-  .split("|")
-  .some(answer => studentAnswer.trim().toLowerCase() === answer.trim().toLowerCase());
+const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.acceptedAnswers)?question.acceptedAnswers:[question.acceptedAnswers||''])].flatMap(a=>String(a).split(/[|;]/)).some(answer=>studentAnswer.toLowerCase()===answer.trim().toLowerCase());
     return { questionPrompt: question.prompt || '', studentAnswer, correctAnswer, isCorrect };
   });
   const correctCount = answerDetails.filter(item => item.isCorrect).length;
@@ -3897,8 +3696,7 @@ const isCorrect = correctAnswer
     testTitle: selectedTest.title
   };
 
-  setTestScoreData(scoreData);
-  setTestSubmitted(true);
+  testSubmitLock.current=true;setTestSavingResult(true);
 
   try {
     const resultRef = collection(
@@ -3915,30 +3713,22 @@ const isCorrect = correctAnswer
       date: new Date().toISOString().slice(0, 10),
       createdAt: new Date().toISOString()
     });
+    testDraft.clear();setTestScoreData(scoreData);setTestSubmitted(true);requestAnimationFrame(()=>document.getElementById('vm-vocab-test-score')?.scrollIntoView({behavior:'smooth',block:'center'}));
+    awardPracticeXP(studentCode, selectedTest.id, 'vocab-test', correctCount, questions.length);
   } catch (error) {
     console.error('Error saving test result:', error);
-    alert('Đã chấm điểm nhưng không lưu được kết quả. Hãy kiểm tra quyền Firestore.');
-  }
+    alert('Chưa lưu được bài kiểm tra. Câu trả lời vẫn được giữ; hãy thử nộp lại.');
+  } finally {testSubmitLock.current=false;setTestSavingResult(false);}
 };
 
   const isSharedLink = new URLSearchParams(window.location.search).has('set');  
-  if (sets.length === 0 && isStudentVerified && activeStudyMode !== 'grammar-practice') {
-    return (
-      <div className="py-16 text-center max-w-md mx-auto bg-white p-8 rounded-3xl shadow-sm border border-slate-200">
-        <BookOpen className="w-16 h-16 text-indigo-300 mx-auto mb-4" />
-        <h3 className="text-xl font-bold text-slate-800">Chưa có bài học nào</h3>
-        <p className="text-slate-500 text-sm mt-2">Vui lòng chờ giáo viên tạo và kích hoạt bộ từ vựng!</p>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
        {isStudentVerified && <ArcadeCompanion studentCode={studentCode} db={db} appId={appId} visible={false} />}
        {activeStudyMode === 'player-world' ? (
-  <div className="vm-world-page"><button type="button" className="vm-world-back" onClick={() => setActiveStudyMode('menu')}>← Quay lại trang chủ</button><ArcadePlayerHub studentCode={studentCode} authUid={auth.currentUser?.uid} /></div>
+  <div className="vm-world-page"><button type="button" className="vm-world-back" onClick={() => setActiveStudyMode('menu')}>← Quay lại trang chủ</button><ArcadePlayerHub db={db} appId={appId} studentCode={studentCode} /></div>
 ) : activeStudyMode === 'grammar-practice' ? (
-  <GrammarPractice db={db} appId={appId} studentStages={studentStages} studentCode={studentCode} studentName={studentName} studentClass={studentClass} groupOptions={groupOptions} onBack={() => setActiveStudyMode('menu')} />
+  <><ArcadeCompanion studentCode={studentCode} visible embedded studentName={studentName} subtitle="Grammar Practice"/><GrammarPractice db={db} appId={appId} studentStages={studentStages} studentCode={studentCode} studentName={studentName} studentClass={studentClass} groupOptions={groupOptions} onBack={() => setActiveStudyMode('menu')} /></>
 ) : activeStudyMode === 'menu' ? (
   <>
     {/* TEST REMINDERS */}
@@ -4009,10 +3799,11 @@ const isCorrect = correctAnswer
           </label>
 
           <input
-            type="text"
-            placeholder="Ví dụ: 5A1_NAM01"
-            value={studentCode}
-            onChange={(e) => setStudentCode(e.target.value)}
+            type={showLoginCode?"text":"password"}
+            placeholder="Nhập mã học sinh của bạn"
+            autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={128}
+            value={loginCode}
+            onChange={(e) => setLoginCode(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 verifyStudentCode();
@@ -4021,17 +3812,17 @@ const isCorrect = correctAnswer
             className="w-full rounded-xl border-2 border-sky-100 bg-white px-4 py-3 text-sm font-semibold text-slate-800 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
           />
 
+          <button type="button" className="mt-1 text-xs font-semibold text-slate-600 underline" onClick={()=>setShowLoginCode(v=>!v)}>{showLoginCode?"Ẩn mã":"Hiện mã"}</button>
+          {studentLoginError&&<p role="alert" className="mt-2 text-sm text-red-700">{studentLoginError}</p>}
           <button
             type="button"
-            onClick={verifyStudentCode}
+            onClick={verifyStudentCode} disabled={studentLoginBusy}
             className="mt-3 w-full rounded-xl bg-sky-500 px-4 py-3 text-sm font-extrabold text-white shadow-md shadow-sky-200 transition hover:bg-sky-600 active:scale-[0.98]"
           >
-            Xác nhận mã học sinh →
+            {studentLoginBusy?'Đang đăng nhập…':'Đăng nhập →'}
           </button>
 
-          <p className="mt-3 text-xs leading-relaxed text-slate-500">
-            💡 Nhập mã được giáo viên cung cấp để xác nhận tài khoản của bạn.
-          </p>
+
         </>
       ) : (
         <div className="rounded-xl border border-emerald-200 bg-white p-4">
@@ -4048,8 +3839,8 @@ const isCorrect = correctAnswer
                 Mã: {studentCode}
               </p>
               <span className="mt-2 inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700">
-                ✓ Đã xác nhận · {studentClass}
-              </span>
+                ✓ Đã đăng nhập · {studentClass}
+              </span><button type="button" onClick={()=>void logoutAccount()} className="mt-2 block text-sm underline">Đăng xuất</button>
             </div>
           </div>
         </div>
@@ -4206,7 +3997,7 @@ const isCorrect = correctAnswer
                 type="button"
                 disabled={!isStudentVerified}
                 onClick={() => {
-                  setSelectedTestId(test.id);
+                  setTestSubmitted(false);setTestScoreData(null);setTestAnswers({});setSelectedTestId(test.id);
                   setActiveStudyMode('assigned-test');
                 }}
                 className="rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
@@ -4319,24 +4110,26 @@ const isCorrect = correctAnswer
       ) : activeStudyMode === 'arcade-mini-games' ? (
         <ArcadeMiniGames key={activeSet.id} activeSet={activeSet} studentCode={studentCode} onBack={() => setActiveStudyMode('vocabulary-menu')} onFinish={handleSaveScore} onOpenLegacy={(mode) => setActiveStudyMode(mode)} />
       ) : activeStudyMode === 'flashcards' ? (
-        <LearningExperience key={`${studentCode}:${activeSet.id}:flashcards`} mode="flashcards" activeSet={activeSet} studentCode={studentCode} speak={speakWord} onFinish={handleSaveScore} onBack={() => setActiveStudyMode('vocabulary-menu')} />
+        <LearningExperience db={db} appId={appId} key={`${studentCode}:${activeSet.id}:flashcards`} mode="flashcards" activeSet={activeSet} studentCode={studentCode} speak={speakWord} onFinish={handleSaveScore} onBack={() => setActiveStudyMode('vocabulary-menu')} />
       ) : activeStudyMode === 'quiz' ? (
-        <LearningExperience key={`${studentCode}:${activeSet.id}:quiz`} mode="quiz" activeSet={activeSet} studentCode={studentCode} speak={speakWord} onFinish={handleSaveScore} onBack={() => setActiveStudyMode('vocabulary-menu')} />
+        <LearningExperience db={db} appId={appId} key={`${studentCode}:${activeSet.id}:quiz`} mode="quiz" activeSet={activeSet} studentCode={studentCode} speak={speakWord} onFinish={handleSaveScore} onBack={() => setActiveStudyMode('vocabulary-menu')} />
       ) : activeStudyMode === 'matching' ? (
-        <LearningExperience key={`${studentCode}:${activeSet.id}:matching`} mode="matching" activeSet={activeSet} studentCode={studentCode} speak={speakWord} onFinish={handleSaveScore} onBack={() => setActiveStudyMode('vocabulary-menu')} />
+        <LearningExperience db={db} appId={appId} key={`${studentCode}:${activeSet.id}:matching`} mode="matching" activeSet={activeSet} studentCode={studentCode} speak={speakWord} onFinish={handleSaveScore} onBack={() => setActiveStudyMode('vocabulary-menu')} />
       ) : activeStudyMode === 'spelling' ? (
-        <LearningExperience key={`${studentCode}:${activeSet.id}:spelling`} mode="spelling" activeSet={activeSet} studentCode={studentCode} speak={speakWord} onFinish={handleSaveScore} onBack={() => setActiveStudyMode('vocabulary-menu')} />
+        <LearningExperience db={db} appId={appId} key={`${studentCode}:${activeSet.id}:spelling`} mode="spelling" activeSet={activeSet} studentCode={studentCode} speak={speakWord} onFinish={handleSaveScore} onBack={() => setActiveStudyMode('vocabulary-menu')} />
       ) : activeStudyMode === 'treasure-hunt' ? (
         <TreasureHunt
           activeSet={activeSet}
           onBack={() => setActiveStudyMode('vocabulary-menu')}
           onFinish={handleSaveScore}
+    onRoundComplete={(score,total,solo)=>{if(solo)awardPracticeXP(studentCode,activeSet.id,'treasure-hunt',score,total);else celebrateCompletion({code:studentCode,mode:'treasure-hunt',coins:0,xp:0,percent:null,rewarded:false});}}
         />
       ) : activeStudyMode === 'word-cafe' ? (
   <WordCafe
     activeSet={activeSet}
     onBack={() => setActiveStudyMode('vocabulary-menu')}
     onFinish={handleSaveScore}
+    onRoundComplete={(score,total,solo)=>{if(solo)awardPracticeXP(studentCode,activeSet.id,'word-cafe',score,total);else celebrateCompletion({code:studentCode,mode:'word-cafe',coins:0,xp:0,percent:null,rewarded:false});}}
   />
 ) : activeStudyMode === 'nomnom' ? (
   <NomNom
@@ -4346,8 +4139,9 @@ const isCorrect = correctAnswer
   />
       ) : activeStudyMode === 'assigned-test' ? (
   <div className="space-y-6">
-    {selectedTest ? (
+    {selectedTest && !testDraft.ready ? <section className="rounded-2xl border p-5"><p role="status">Đang tải câu trả lời đã lưu…</p><button onClick={()=>{setActiveStudyMode('menu');setSelectedTestId('')}}>← Quay lại</button></section> : selectedTest ? (
       <>
+        <p role="status" className="text-sm text-slate-500">☁️ {testDraft.status}</p>
         <div className="overflow-hidden rounded-3xl border border-violet-100 bg-white shadow-sm">
           <div className="flex flex-col gap-4 bg-gradient-to-r from-violet-50 via-white to-sky-50 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div className="flex items-start gap-3">
@@ -4376,7 +4170,7 @@ const isCorrect = correctAnswer
           </div>
         </div>
 
-        <div className="vm-test-layout"><TestNavigation prefix="assigned-q-" done={(selectedTest.questions||[]).map((_,i)=>!!String(testAnswers[i]||'').trim())} onSubmit={()=>void handleSubmitAssignedTest()} submitted={testSubmitted}/><div className="vm-test-main">{selectedTest.questions?.map((question, index) => (
+        <div className="vm-test-layout"><TestNavigation prefix="assigned-q-" done={(selectedTest.questions||[]).map((_,i)=>!!String(testAnswers[i]||'').trim())} onSubmit={()=>void handleSubmitAssignedTest()} submitted={testSubmitted} disabled={testSavingResult}/><div className="vm-test-main">{selectedTest.questions?.map((question, index) => (
           <div
             key={index} id={'assigned-q-'+index}
             className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-violet-200 hover:shadow-md sm:p-6"
@@ -4403,7 +4197,7 @@ const isCorrect = correctAnswer
                         name={`test-question-${index}`}
                         value={option}
                         checked={isSelected}
-                        disabled={testSubmitted}
+                        disabled={testSubmitted||testSavingResult}
                         onChange={() =>
                           setTestAnswers(previous => ({
                             ...previous,
@@ -4422,7 +4216,7 @@ const isCorrect = correctAnswer
               <input
                 type="text"
                 value={testAnswers[index] || ''}
-                disabled={testSubmitted}
+                disabled={testSubmitted||testSavingResult}
                 onChange={event =>
                   setTestAnswers(previous => ({
                     ...previous,
@@ -4436,7 +4230,7 @@ const isCorrect = correctAnswer
             {testSubmitted && (() => {
               const studentAnswer = String(testAnswers[index] || '').trim();
               const correctAnswer = String(question.answer || '').trim();
-              const isCorrect = studentAnswer.toLowerCase() === correctAnswer.toLowerCase();
+              const isCorrect = !!testScoreData?.answerDetails?.[index]?.isCorrect;
               return (
                 <div className={`rounded-lg p-3 text-sm ${isCorrect ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>
                   <p className="font-semibold">{isCorrect ? '✓ Chính xác' : '✗ Chưa đúng'}</p>
@@ -4449,7 +4243,7 @@ const isCorrect = correctAnswer
         ))}
 
         {testSubmitted && (
-          <div className="rounded-xl border p-4 text-center">
+          <div id="vm-vocab-test-score" className="rounded-xl border p-4 text-center">
             <h3 className="text-lg font-bold">Kết quả bài kiểm tra</h3>
             <p>
               Điểm: {testScoreData?.score}/{testScoreData?.total}
@@ -4467,6 +4261,7 @@ const isCorrect = correctAnswer
     ) : activeStudyMode === 'completed' && latestScoreData ? (
   
   <CompletionScreen
+    studentCode={studentCode}
     scoreData={latestScoreData}
     onRestart={() => setActiveStudyMode(String(latestScoreData.mode || '').startsWith('arcade-') ? 'arcade-mini-games' : (latestScoreData.mode || 'menu'))}
     onBack={() => setActiveStudyMode('menu')}
@@ -6293,18 +6088,14 @@ function SpellingMode({ activeSet, onFinish, onBack }) {
   );
 }
 
-function CompletionScreen({ scoreData, onRestart, onBack }) {
+function CompletionScreen({ studentCode, scoreData, onRestart, onBack }) {
     return (
     <div className="max-w-md mx-auto bg-white p-8 rounded-3xl border border-slate-200 shadow-xl text-center space-y-6 animate-fadeIn relative">
-      <Confetti />
-
-      <div className="w-20 h-20 bg-amber-100 text-amber-500 rounded-full flex items-center justify-center mx-auto shadow-inner">
-        <Trophy className="w-10 h-10" />
-      </div>
+      <div className="vm-result-avatar"><AvatarIdentity studentCode={studentCode}/><span aria-hidden="true">🏆 ✨</span></div>
 
       <div>
         <h2 className="text-2xl font-black text-slate-800">Hoàn Thành Bài Học!</h2>
-        <p className="text-slate-500 text-xs mt-1">Kết quả của bạn đã được ghi nhận thành công.</p>
+        <p className="text-slate-500 text-xs mt-1">Bạn đã hoàn thành hoạt động.</p>
       </div>
 
       {String(scoreData.mode || '').toLowerCase().includes('runner') && Number(scoreData.total) > 0 && (

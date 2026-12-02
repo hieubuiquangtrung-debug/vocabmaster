@@ -1,3 +1,5 @@
+import {safeClue,safeSentence} from './arcade-question-engine';
+import {playArcadeSound,speakLearningWord} from './ArcadeSound';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Compass, Crown, Gem, Heart, Map, RotateCcw, Shield, Sparkles, Star, Trophy, Users, Volume2 } from 'lucide-react';
 
@@ -15,7 +17,8 @@ type VocabTerm = {
 type TreasureHuntProps = {
   activeSet: { id?: string; title?: string; description?: string; terms?: VocabTerm[] };
   onBack: () => void;
-  onFinish?: (scoreData: { mode: string; score: number; total: number; percentage: number; timeSeconds: number }) => void;
+  onFinish?: (scoreData: { mode: string; score: number; total: number; percentage: number; timeSeconds: number; rewardHandled?:boolean }) => void;
+  onRoundComplete?: (score:number,total:number,solo:boolean)=>void;
 };
 
 type Question = { word: string; meaning: string; options: string[]; answer: string; example?: string; image?: string };
@@ -36,13 +39,13 @@ function buildQuestions(terms: VocabTerm[]): Question[] {
     const distractors = shuffle(clean.filter((other) => other.word !== term.word)).slice(0, 3).map((t) => t.word);
     return {
       word: term.word,
-      meaning: term.meaning || term.example || 'Choose the correct vocabulary word.',
-      example: term.example,
+      meaning: safeClue(term.meaning,term.word) || safeSentence({term:term.word,example:term.example}) || 'Không có gợi ý phù hợp.',
+      example: safeSentence({term:term.word,example:term.example}) || '',
       image: term.image,
       options: shuffle([term.word, ...distractors]),
       answer: term.word,
     };
-  });
+  }).filter(q=>q.meaning!=='Không có gợi ý phù hợp.');
 }
 
 const teamPalette = [
@@ -52,7 +55,7 @@ const teamPalette = [
   { name: 'Đội Rùa Vàng', color: 'from-emerald-500 to-teal-500', light: 'bg-emerald-50 border-emerald-200 text-emerald-700', emoji: '🐢' },
 ];
 
-export default function TreasureHunt({ activeSet, onBack, onFinish }: TreasureHuntProps) {
+export default function TreasureHunt({ activeSet, onBack, onFinish, onRoundComplete }: TreasureHuntProps) {
   const [questions, setQuestions] = useState(() => buildQuestions(activeSet?.terms || []));
   const [screen, setScreen] = useState<'setup' | 'playing' | 'results'>('setup');
   const [playMode, setPlayMode] = useState<'solo' | 'teams'>('solo');
@@ -141,6 +144,7 @@ export default function TreasureHunt({ activeSet, onBack, onFinish }: TreasureHu
     if (revealed || !question) return;
     setSelected(answer);
     setRevealed(true);
+    playArcadeSound(answer===question.answer?'correct':'wrong');speakLearningWord(question.answer);
     if (answer === question.answer) {
       setEarned((prev) => [...prev, question.word]);
       if (playMode === 'solo') setSoloScore((prev) => prev + 10 + Math.min(streak, 5) * 2);
@@ -156,7 +160,7 @@ export default function TreasureHunt({ activeSet, onBack, onFinish }: TreasureHu
   };
 
   const nextQuestion = () => {
-    if (isLastQuestion) {
+    if (isLastQuestion) { onRoundComplete?.(earned.length*10,rounds*10,playMode==='solo');
       setFinishedAt(Date.now());
       setScreen('results');
       return;
@@ -167,15 +171,7 @@ export default function TreasureHunt({ activeSet, onBack, onFinish }: TreasureHu
     if (playMode === 'teams') setTeamTurn((prev) => (prev + 1) % teamCount);
   };
 
-  const speak = (text: string) => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'en-US';
-      utterance.rate = 0.85;
-      window.speechSynthesis.speak(utterance);
-    }
-  };
+  const speak = (text: string) => speakLearningWord(text);
 
   if (!questions.length) {
     return (
@@ -256,7 +252,7 @@ export default function TreasureHunt({ activeSet, onBack, onFinish }: TreasureHu
       )}
 
       {screen === 'results' && (
-        <div className="mx-auto max-w-3xl overflow-hidden rounded-3xl border border-amber-200 bg-white shadow-xl"><div className="relative overflow-hidden bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 px-5 py-8 text-center text-white sm:px-10 sm:py-10"><div className="absolute left-8 top-8 animate-pulse text-3xl">✨</div><div className="absolute right-8 top-12 animate-bounce text-3xl">⭐</div><div className="text-6xl">{playMode === 'solo' ? '🏆' : '🎉'}</div><p className="mt-3 text-xs font-black uppercase tracking-[0.2em] text-white/80">MISSION COMPLETE</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">{playMode === 'solo' ? 'Nhà thám hiểm tài ba!' : 'Đội chiến thắng đã lộ diện!'}</h2><p className="mt-2 text-white/90">Bạn đã khám phá xong hòn đảo kho báu.</p></div><div className="p-5 sm:p-8">{playMode === 'solo' ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><div className="rounded-2xl bg-amber-50 p-4 text-center"><Gem className="mx-auto text-amber-500"/><p className="mt-2 text-2xl font-black text-slate-800">{soloScore}</p><p className="text-xs font-bold text-slate-500">Điểm thưởng</p></div><div className="rounded-2xl bg-emerald-50 p-4 text-center"><Star className="mx-auto text-emerald-500"/><p className="mt-2 text-2xl font-black text-slate-800">{earned.length}/{rounds}</p><p className="text-xs font-bold text-slate-500">Câu đúng</p></div><div className="col-span-2 rounded-2xl bg-violet-50 p-4 text-center sm:col-span-1"><Heart className="mx-auto text-violet-500"/><p className="mt-2 text-2xl font-black text-slate-800">{bestStreak}</p><p className="text-xs font-bold text-slate-500">Combo tốt nhất</p></div></div> : <div className="space-y-3">{teamPalette.slice(0, teamCount).map((team, i) => ({ ...team, score: teamScores[i], index: i })).sort((a,b) => b.score-a.score).map((team, i) => <div key={team.name} className={`flex items-center gap-3 rounded-2xl border p-4 ${i === 0 ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}><div className="text-3xl">{i === 0 ? '👑' : team.emoji}</div><div className="min-w-0 flex-1"><p className="font-black text-slate-800">{i === 0 ? '🥇 ' : `${i + 1}. `}{team.name}</p><p className="text-xs text-slate-500">{i === 0 ? 'Nhà vô địch hòn đảo!' : 'Cảm ơn đội đã tham gia!'}</p></div><p className="text-xl font-black text-slate-800">{team.score} <span className="text-xs">điểm</span></p></div>)}</div>}<div className="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="flex items-center gap-2 font-black text-emerald-900"><Crown size={18}/> Huy hiệu đã mở khóa</p><div className="mt-3 flex flex-wrap gap-2">{bestStreak >= 3 && <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-emerald-800">🔥 Combo Master</span>}{earned.length >= Math.ceil(rounds * 0.8) && <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-emerald-800">💎 Thợ săn ngọc</span>}<span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-emerald-800">🗺️ Nhà thám hiểm</span></div></div><div className="mt-6 flex flex-col gap-3 sm:flex-row">{playMode === 'solo' && onFinish && <button onClick={() => onFinish({ mode: 'treasure-hunt', score: earned.length * 10, total: rounds * 10, percentage: rounds ? Math.round((earned.length / rounds) * 100) : 0, timeSeconds: Math.max(0, Math.round(((finishedAt || Date.now()) - (startedAt || Date.now())) / 1000)) })} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-black text-white hover:bg-emerald-700"><Trophy size={18}/> Lưu điểm cá nhân</button>}<button onClick={startGame} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 font-black text-white hover:bg-violet-700"><RotateCcw size={18}/> Chơi lại</button><button onClick={onBack} className="flex-1 rounded-xl border border-slate-200 px-5 py-3 font-black text-slate-700 hover:bg-slate-50">Quay về bài học</button></div><p className="mt-4 text-center text-xs leading-relaxed text-slate-400">{playMode === 'teams' ? 'Bảng điểm đội hiện được tính trên thiết bị đang chơi; chưa đồng bộ trực tiếp giữa nhiều thiết bị.' : `Thời gian: ${Math.max(0, Math.round(((finishedAt || Date.now()) - (startedAt || Date.now())) / 1000))} giây. Kết quả cá nhân được gửi qua hệ thống lưu điểm hiện có.`}</p></div></div>
+        <div className="mx-auto max-w-3xl overflow-hidden rounded-3xl border border-amber-200 bg-white shadow-xl"><div className="relative overflow-hidden bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 px-5 py-8 text-center text-white sm:px-10 sm:py-10"><div className="absolute left-8 top-8 animate-pulse text-3xl">✨</div><div className="absolute right-8 top-12 animate-bounce text-3xl">⭐</div><div className="text-6xl">{playMode === 'solo' ? '🏆' : '🎉'}</div><p className="mt-3 text-xs font-black uppercase tracking-[0.2em] text-white/80">MISSION COMPLETE</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">{playMode === 'solo' ? 'Nhà thám hiểm tài ba!' : 'Đội chiến thắng đã lộ diện!'}</h2><p className="mt-2 text-white/90">Bạn đã khám phá xong hòn đảo kho báu.</p></div><div className="p-5 sm:p-8">{playMode === 'solo' ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><div className="rounded-2xl bg-amber-50 p-4 text-center"><Gem className="mx-auto text-amber-500"/><p className="mt-2 text-2xl font-black text-slate-800">{soloScore}</p><p className="text-xs font-bold text-slate-500">Điểm thưởng</p></div><div className="rounded-2xl bg-emerald-50 p-4 text-center"><Star className="mx-auto text-emerald-500"/><p className="mt-2 text-2xl font-black text-slate-800">{earned.length}/{rounds}</p><p className="text-xs font-bold text-slate-500">Câu đúng</p></div><div className="col-span-2 rounded-2xl bg-violet-50 p-4 text-center sm:col-span-1"><Heart className="mx-auto text-violet-500"/><p className="mt-2 text-2xl font-black text-slate-800">{bestStreak}</p><p className="text-xs font-bold text-slate-500">Combo tốt nhất</p></div></div> : <div className="space-y-3">{teamPalette.slice(0, teamCount).map((team, i) => ({ ...team, score: teamScores[i], index: i })).sort((a,b) => b.score-a.score).map((team, i) => <div key={team.name} className={`flex items-center gap-3 rounded-2xl border p-4 ${i === 0 ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}><div className="text-3xl">{i === 0 ? '👑' : team.emoji}</div><div className="min-w-0 flex-1"><p className="font-black text-slate-800">{i === 0 ? '🥇 ' : `${i + 1}. `}{team.name}</p><p className="text-xs text-slate-500">{i === 0 ? 'Nhà vô địch hòn đảo!' : 'Cảm ơn đội đã tham gia!'}</p></div><p className="text-xl font-black text-slate-800">{team.score} <span className="text-xs">điểm</span></p></div>)}</div>}<div className="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="flex items-center gap-2 font-black text-emerald-900"><Crown size={18}/> Huy hiệu đã mở khóa</p><div className="mt-3 flex flex-wrap gap-2">{bestStreak >= 3 && <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-emerald-800">🔥 Combo Master</span>}{earned.length >= Math.ceil(rounds * 0.8) && <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-emerald-800">💎 Thợ săn ngọc</span>}<span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-emerald-800">🗺️ Nhà thám hiểm</span></div></div><div className="mt-6 flex flex-col gap-3 sm:flex-row">{playMode === 'solo' && onFinish && <button onClick={() => onFinish({ mode: 'treasure-hunt', rewardHandled:!!onRoundComplete, score: earned.length * 10, total: rounds * 10, percentage: rounds ? Math.round((earned.length / rounds) * 100) : 0, timeSeconds: Math.max(0, Math.round(((finishedAt || Date.now()) - (startedAt || Date.now())) / 1000)) })} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-black text-white hover:bg-emerald-700"><Trophy size={18}/> Lưu điểm cá nhân</button>}<button onClick={startGame} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 font-black text-white hover:bg-violet-700"><RotateCcw size={18}/> Chơi lại</button><button onClick={onBack} className="flex-1 rounded-xl border border-slate-200 px-5 py-3 font-black text-slate-700 hover:bg-slate-50">Quay về bài học</button></div><p className="mt-4 text-center text-xs leading-relaxed text-slate-400">{playMode === 'teams' ? 'Bảng điểm đội hiện được tính trên thiết bị đang chơi; chưa đồng bộ trực tiếp giữa nhiều thiết bị.' : `Thời gian: ${Math.max(0, Math.round(((finishedAt || Date.now()) - (startedAt || Date.now())) / 1000))} giây. Kết quả cá nhân được gửi qua hệ thống lưu điểm hiện có.`}</p></div></div>
       )}
     </div>
   );

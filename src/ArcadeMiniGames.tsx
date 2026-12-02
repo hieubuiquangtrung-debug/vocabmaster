@@ -1,4 +1,4 @@
-import { playArcadeSound, soundEnabled, setSoundEnabled } from './ArcadeSound';
+import { playArcadeSound, speakLearningWord, soundEnabled, setSoundEnabled } from './ArcadeSound';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { makeQuestion, clean } from './arcade-question-engine';
@@ -34,7 +34,7 @@ export function ArcadeMiniGames({activeSet,onBack,onFinish,onOpenLegacy}:Props){
  const start=(type:Game)=>{clearAnimations();setFishPhase('idle');setFishTarget('');setBucket(0);setRank(1);setRunnerResult(null);const unique=shuffle(terms.filter((t,i,a)=>a.findIndex(x=>x.term.toLowerCase()===t.term.toLowerCase())===i));const list=unique.slice(0,type==='memory'?Math.min(5,unique.length):Math.min(10,unique.length));choosingRef.current=false;setGame(type);setPlaced([]);setCast(false);setStride(0);setHookPosition(null);setDragging(false);setRound(list);setIndex(0);setCorrect(0);setAnswer('');setChecked(false);setDone(false);setSelected([]);setMatched([]);setDeck(type==='memory'?shuffle(list.flatMap((t,i)=>[{pair:i,side:'word' as const,text:t.term},{pair:i,side:'meaning' as const,text:meaning(t)}])):[]);setChoices(list[0]?makeQuestion(list[0],terms).choices:[]);};
  const finish=(score:number,total:number)=>{playArcadeSound('win');setDone(true);if(game)onFinish({mode:`arcade-${game}`,score,total});};
  const next=(value:boolean)=>{choosingRef.current=false;clearAnimations();setFishPhase('idle');setFishTarget('');setRunnerResult(null);const updated=correct+(value?1:0);setCorrect(updated);if(index+1>=round.length){finish(updated,round.length);return;}const at=index+1;setCast(false);setHookPosition(null);setDragging(false);setIndex(at);setPlaced([]);setAnswer('');setChecked(false);setChoices(makeQuestion(round[at],terms).choices);};
- const check=()=>{if(!current||checked)return;playArcadeSound(clean(answer.replace(/\s/g,''))===clean(current.term.replace(/\s/g,''))?'correct':'wrong');setChecked(true);};const tileAnswer=placed.map(i=>scrambled[i]).join('');const placeTile=(i:number)=>{if(checked||placed.includes(i))return;const nextTiles=[...placed,i];setPlaced(nextTiles);setAnswer(nextTiles.map(at=>scrambled[at]).join(''));};const removeTile=()=>{if(checked)return;const nextTiles=placed.slice(0,-1);setPlaced(nextTiles);setAnswer(nextTiles.map(at=>scrambled[at]).join(''));};
+ const check=()=>{if(!current||checked)return;playArcadeSound(clean(answer.replace(/\s/g,''))===clean(current.term.replace(/\s/g,''))?'correct':'wrong');speakLearningWord(current.term);setChecked(true);};const tileAnswer=placed.map(i=>scrambled[i]).join('');const placeTile=(i:number)=>{if(checked||placed.includes(i))return;const nextTiles=[...placed,i];setPlaced(nextTiles);setAnswer(nextTiles.map(at=>scrambled[at]).join(''));};const removeTile=()=>{if(checked)return;const nextTiles=placed.slice(0,-1);setPlaced(nextTiles);setAnswer(nextTiles.map(at=>scrambled[at]).join(''));};
  const choose=(value:string)=>{
   if(checked||cast||choosingRef.current)return;choosingRef.current=true;setAnswer(value);playArcadeSound(clean(value)===clean(current.term)?'correct':'wrong');
   if(game==='fishing'){
@@ -43,13 +43,13 @@ export function ArcadeMiniGames({activeSet,onBack,onFinish,onOpenLegacy}:Props){
    schedule(()=>setFishPhase('hooked'),650);
    schedule(()=>setFishPhase('lifting'),1200);
    schedule(()=>{setFishPhase(caught?'bucket':'miss');if(caught)setBucket(n=>n+1);},1900);
-   schedule(()=>{setChecked(true);setCast(false);},2450);
+   schedule(()=>{setChecked(true);speakLearningWord(current.term);setCast(false);},2450);
   }else if(game==='runner'){
    const right=value.trim().toLowerCase()===current.term.trim().toLowerCase();
    setCast(true);setRunnerResult(right?'correct':'wrong');
    if(right){setStride(v=>v+1);setRank(v=>v+1);}
-   schedule(()=>{setChecked(true);setCast(false);},950);
-  }else{setChecked(true);}
+   schedule(()=>{setChecked(true);speakLearningWord(current.term);setCast(false);},950);
+  }else{setChecked(true);speakLearningWord(current.term);}
  };
  const pointerMove=(e:ReactPointerEvent<HTMLDivElement>)=>{if(!dragging||!sceneRef.current)return;const rect=sceneRef.current.getBoundingClientRect();setHookPosition({x:Math.max(5,Math.min(95,(e.clientX-rect.left)/rect.width*100)),y:Math.max(5,Math.min(85,(e.clientY-rect.top)/rect.height*100))});};
  const pointerDown=(e:ReactPointerEvent<HTMLDivElement>)=>{if(cast||checked||fishPhase!=='idle')return;setDragging(true);e.currentTarget.setPointerCapture(e.pointerId);pointerMoveFromEvent(e);};

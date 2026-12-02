@@ -1,3 +1,5 @@
+import {playArcadeSound,soundEnabled as globalSoundEnabled,setSoundEnabled as setGlobalSoundEnabled} from './ArcadeSound';
+import {reactToAnswer} from './LivingAvatar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Volume2, RotateCcw, Trophy, Heart, Check, X, BookOpen, Languages, Keyboard, Sparkles, Share2 } from 'lucide-react';
 
@@ -56,7 +58,7 @@ export default function NomNom({ activeSet, onBack, onFinish }: Props) {
   const [started, setStarted] = useState(false);
   const [startedAt, setStartedAt] = useState(0);
   const [saved, setSaved] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(globalSoundEnabled);
 
   const progressKey = `vocabmaster_nomnom_progress_${activeSet?.id || 'default'}`;
   const [pendingProgress, setPendingProgress] = useState<any>(null);
@@ -204,7 +206,7 @@ export default function NomNom({ activeSet, onBack, onFinish }: Props) {
   const advance = (correct: boolean, chosenValue: string) => {
     if (!current || feedback || ended) return;
     setSelected(chosenValue);
-    setFeedback(correct ? 'correct' : 'wrong');
+    setFeedback(correct ? 'correct' : 'wrong'); if(soundEnabled)speak(current.term); if(soundEnabled)playArcadeSound(correct?'correct':'wrong');else reactToAnswer(correct);
     if (correct) {
       const nextCombo = combo + 1;
       setCombo(nextCombo);
@@ -350,7 +352,7 @@ export default function NomNom({ activeSet, onBack, onFinish }: Props) {
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
         <button onClick={() => { setStarted(false); setMode(null); }} className="flex items-center gap-2 rounded-xl px-2 py-2 font-bold text-slate-500 hover:bg-slate-50"><ArrowLeft size={18} /> Đổi chế độ</button>
         <div className="min-w-[130px] flex-1 text-center sm:text-left"><p className="text-lg font-black">Nom Nom</p><p className="text-xs text-slate-500">{activeSet.name || activeSet.title || 'Bộ từ vựng'} · {MODE_INFO.find(m => m.id === mode)?.title}</p></div>
-        <button onClick={() => setSoundEnabled(v => !v)} className="rounded-full bg-violet-50 px-3 py-2 text-sm font-bold text-violet-700">{soundEnabled ? '🔊 Âm thanh bật' : '🔇 Âm thanh tắt'}</button>
+        <button onClick={() => {setGlobalSoundEnabled(!soundEnabled);setSoundEnabled(!soundEnabled)}} className="rounded-full bg-violet-50 px-3 py-2 text-sm font-bold text-violet-700">{soundEnabled ? '🔊 Âm thanh bật' : '🔇 Âm thanh tắt'}</button>
         <div className="flex items-center gap-1 rounded-full bg-rose-50 px-3 py-2 text-rose-500" aria-label={`${lives} mạng còn lại`}>{Array.from({ length: 5 }, (_, i) => <Heart key={i} size={17} fill={i < lives ? 'currentColor' : 'none'} className={i < lives ? '' : 'text-slate-300'} />)}</div>
         <div className="rounded-xl bg-amber-50 px-3 py-2 font-extrabold text-amber-700"><Trophy size={17} className="mr-1 inline" />{score}</div>
       </header>

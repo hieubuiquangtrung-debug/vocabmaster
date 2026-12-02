@@ -5,6 +5,7 @@ export const clean = (value: string): string => value.trim().toLocaleLowerCase()
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const normalized = (value: string): string => clean(value).replace(/[^\p{L}\p{N}]+/gu, ' ');
 const tokens = (value: string): string[] => normalized(value).split(/\s+/).filter(w => w.length > 2);
+export function safeClue(text:string,answer:string):string {const word=answer.trim();if(!word||!text.trim())return '';const pattern=new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(word)}[\\p{L}]*(?![\\p{L}\\p{N}])`,'giu');const clue=text.replace(pattern,'_____').trim();const target=normalized(word).trim();if(!target||normalized(clue).includes(target)||!/[\p{L}\p{N}]/u.test(clue))return '';return clue;}
 export function safeSentence(term: ArcadeTerm): string | null {
   const word = term.term.trim();
   const original = (term.example || '').replace(/\[[^\]]*\]/g, '').replace(/\([^)]*\)/g, '').trim();
@@ -19,7 +20,7 @@ export function safeSentence(term: ArcadeTerm): string | null {
 export function makeQuestion(target: ArcadeTerm, pool: ArcadeTerm[], random: () => number = Math.random): ArcadeQuestion {
   const answer = target.term.trim();
   const sentence = safeSentence(target);
-  const meaning = (target.meaning || target.definition || '').replace(/\[[^\]]*\]/g, '').trim();
+  const meaning = safeClue((target.meaning || target.definition || '').replace(/\[[^\]]*\]/g, '').trim(),answer);
   const targetTokens = new Set(tokens(meaning));
   const unique = new Map<string, ArcadeTerm>();
   for (const candidate of pool) {
@@ -38,5 +39,5 @@ export function makeQuestion(target: ArcadeTerm, pool: ArcadeTerm[], random: () 
     const j = Math.floor(random() * (i + 1));
     [choices[i], choices[j]] = [choices[j], choices[i]];
   }
-  return { prompt: sentence || `Chọn từ tiếng Anh phù hợp với nghĩa: “${meaning}”`, choices, answer, source: sentence ? 'sentence' : 'meaning' };
+  return { prompt: sentence || `Chọn từ tiếng Anh phù hợp với nghĩa: “${meaning || 'Không có gợi ý phù hợp'}”`, choices, answer, source: sentence ? 'sentence' : 'meaning' };
 }
