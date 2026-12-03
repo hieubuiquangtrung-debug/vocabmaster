@@ -20,6 +20,7 @@ export function awardPracticeXP(code:string,setId:string,mode:string,score:numbe
  celebrateCompletion({code,mode,percent:completionOnly?null:percent,rewarded,alreadyClaimed:before.claims.includes(claim),coins:rewarded?Math.max(0,(after.coins||0)-(before.coins||0)):0,xp:rewarded?Math.max(0,after.xp-before.xp):0});
 }
 const syncStates=new Map<string,{status:string;detail:string}>();
+export function getStudentProfileSyncStatus(studentCode:string){return syncStates.get(studentCode)?.status||'connecting';}
 const levelFromXP=(xp:number)=>Math.floor(Math.sqrt(xp/50))+1;
 export function ArcadePlayerHub({studentCode,db,appId}:{studentCode:string;db?:Firestore;appId?:string}) {
  const prices=useFashionPrices(db,appId);

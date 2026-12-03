@@ -57,7 +57,7 @@ import WordCafe from './WordCafe';
 import NomNom from './NomNom';
 import GrammarPractice from './GrammarPractice';
 import ArcadeStudentHome from './ArcadeStudentHome';
-import { ArcadePlayerHub, ArcadeCompanion } from './ArcadeRewards';
+import { ArcadePlayerHub, ArcadeCompanion, getStudentProfileSyncStatus } from './ArcadeRewards';
 import { AvatarIdentity } from './AvatarStudio';
 import { awardPracticeXP } from './ArcadeRewards';
 import {celebrateCompletion} from './LivingAvatar';
@@ -679,9 +679,11 @@ const verifyStudentCode = async () => {
   finally{setStudentLoginBusy(false);}
 };
 const logoutAccount=async()=>{
-  setIsStudentVerified(false);setSessionStudent('');setIsTeacherLoggedIn(false);setMode('student');setActiveStudyMode('menu');setLoginCode('');setStudentLoginError('');setStudentName('');setStudentClass('');setStudentStages([]);setStudentCode('');
-  for(const k of ['vocab_student_code','vocab_student_name','vocab_student_class'])localStorage.removeItem(k);
+  // Do not clear the active session UI if Firebase sign-out fails.
   await signOut(auth);
+  setIsStudentVerified(false);setSessionStudent('');setIsTeacherLoggedIn(false);setMode('student');setActiveStudyMode('menu');setLoginCode('');setStudentLoginError('');setStudentName('');setStudentClass('');setStudentStages([]);setStudentCode('');setLatestScoreData(null);
+  // Retain per-student profiles, pending reward operations and learning drafts.
+  for(const k of ['vocab_student_code','vocab_student_name','vocab_student_class']){try{localStorage.removeItem(k)}catch{/* authentication is already signed out */}}
 };
   const handleTeacherLogin = async (e) => {
   e.preventDefault();
@@ -1245,8 +1247,8 @@ const setPayload = {
           </button>
           <div className="vm-aurora-art" aria-hidden="true"><span className="vm-aurora-orbit"/><span className="vm-aurora-gem">💎</span><span className="vm-aurora-rocket">🚀</span><span className="vm-aurora-star">🌟</span><span className="vm-aurora-spark">✦</span><span className="vm-aurora-spark second">✧</span></div>
           <div className="vm-aurora-switch" role="group" aria-label="Chọn vai trò">
-            <button type="button" aria-pressed={mode === 'student'} onClick={() => { if(isTeacherLoggedIn){void logoutAccount();}else{setMode('student');setActiveStudyMode('menu');} }}><span aria-hidden="true">🎮</span> Học sinh</button>
-            <button type="button" aria-pressed={mode !== 'student'} onClick={() => { if (isTeacherLoggedIn) { setMode('teacher'); setIsCreatingSet(false); } else if(isStudentVerified){void logoutAccount().then(()=>setMode('teacher-login'));} else { setMode('teacher-login'); } }}><span aria-hidden="true">🎓</span> Giáo viên</button>
+            <button type="button" aria-pressed={mode === 'student'} onClick={() => { if(isTeacherLoggedIn){void logoutAccount().catch(()=>alert('Chưa đăng xuất được. Vui lòng thử lại.'));}else{setMode('student');setActiveStudyMode('menu');} }}><span aria-hidden="true">🎮</span> Học sinh</button>
+            <button type="button" aria-pressed={mode !== 'student'} onClick={() => { if (isTeacherLoggedIn) { setMode('teacher'); setIsCreatingSet(false); } else if(isStudentVerified){void logoutAccount().then(()=>setMode('teacher-login')).catch(()=>alert('Chưa đăng xuất được. Vui lòng thử lại.'));} else { setMode('teacher-login'); } }}><span aria-hidden="true">🎓</span> Giáo viên</button>
           </div>
         </div>
       </header>
@@ -1357,7 +1359,7 @@ setRosterStages={setRosterStages}
 studentClass={studentClass}
 isStudentVerified={isStudentVerified}
 verifyStudentCode={verifyStudentCode}
-loginCode={loginCode} setLoginCode={setLoginCode} studentLoginBusy={studentLoginBusy} studentLoginError={studentLoginError} logoutAccount={logoutAccount}
+loginCode={loginCode} setLoginCode={setLoginCode} studentLoginBusy={studentLoginBusy} studentLoginError={studentLoginError}
             activeStudyMode={activeStudyMode}
             setActiveStudyMode={setActiveStudyMode}
             handleSaveScore={handleSaveScore}
@@ -1375,9 +1377,37 @@ loginCode={loginCode} setLoginCode={setLoginCode} studentLoginBusy={studentLogin
   <p className="mt-1 text-slate-400">
     Phát triển bởi <span className="font-semibold text-indigo-600">Bùi Quang Trung Hiếu</span> (@hieubqt)
   </p>
+  {authReady && mode === 'student' && isStudentVerified && activeStudyMode === 'menu' && <StudentAccountMenu studentCode={studentCode} onLogout={logoutAccount}/>}
 </footer>
     </div>
   );
+}
+// Small, intentionally unobtrusive account menu on the student home footer.
+function StudentAccountMenu({studentCode,onLogout}:{studentCode:string;onLogout:()=>Promise<void>}) {
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const lock=useRef(false);
+  const requestLogout=async()=>{
+    if(lock.current)return;
+    const synced=getStudentProfileSyncStatus(studentCode)==='synced' && navigator.onLine;
+    const message=synced?'Bạn muốn đăng xuất tài khoản trên thiết bị này?':'Dữ liệu có thể chưa đồng bộ hết. Avatar, xu và tiến độ đang lưu trên thiết bị này vẫn được giữ lại. Bạn muốn đăng xuất ngay?';
+    if(!window.confirm(message))return;
+    lock.current=true;setBusy(true);setError('');
+    try{await onLogout()}
+    catch{setError('Chưa đăng xuất được. Vui lòng thử lại.')}
+    finally{lock.current=false;setBusy(false)}
+  };
+  return <div className="mx-auto flex max-w-7xl justify-end px-4 sm:px-6">
+    <details className="relative text-left">
+      <summary aria-label="Tùy chọn tài khoản" title="Tùy chọn tài khoản" className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true" className="text-lg leading-none tracking-widest">···</span>
+      </summary>
+      <div className="absolute bottom-full right-0 z-30 mb-1 w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+        <button type="button" disabled={busy} onClick={()=>void requestLogout()} className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-60">{busy?'Đang đăng xuất…':'Đăng xuất'}</button>
+        {error&&<p role="alert" className="px-3 py-1 text-xs text-rose-700">{error}</p>}
+      </div>
+    </details>
+  </div>;
 }
 function TeacherLogin({
   teacherEmail,
@@ -3640,7 +3670,7 @@ function StudentArea({
   studentCode,
   studentClass,
   isStudentVerified,
-  verifyStudentCode, loginCode, setLoginCode, studentLoginBusy, studentLoginError, logoutAccount,
+  verifyStudentCode, loginCode, setLoginCode, studentLoginBusy, studentLoginError,
   activeStudyMode,
   setActiveStudyMode,
   handleSaveScore,
@@ -3840,7 +3870,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
               </p>
               <span className="mt-2 inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700">
                 ✓ Đã đăng nhập · {studentClass}
-              </span><button type="button" onClick={()=>void logoutAccount()} className="mt-2 block text-sm underline">Đăng xuất</button>
+              </span>
             </div>
           </div>
         </div>
