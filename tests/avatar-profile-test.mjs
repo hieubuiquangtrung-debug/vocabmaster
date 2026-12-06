@@ -8,7 +8,7 @@ try {
  fs.writeFileSync(colorTmp,ts.transpileModule(fs.readFileSync(new URL('../src/ClothingColor.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
  const {normalizeClothingColors,tintPixels}=await import(colorTmp.href);
  fs.writeFileSync(tmp,ts.transpileModule(fs.readFileSync(new URL('../src/AvatarProfile.ts',import.meta.url),'utf8').replace("'./ClothingColor'","'./.clothing-test-temp.mjs'"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
- const {applyAction,initial}=await import(tmp.href);
+ const {applyAction,initial,migratePetUnlocks}=await import(tmp.href);
  let p={...initial(),coins:100,inventory:['🧸'],xp:50};
  const buy={type:'buy',item:'fashion:mint_hoodie',price:85};
  p=applyAction(p,buy);assert.equal(p.coins,15);assert.deepEqual(p.inventory,['🧸','fashion:mint_hoodie']);assert.equal(applyAction(p,buy),null);
@@ -29,6 +29,21 @@ try {
  assert.ok(fs.existsSync(new URL('../public/avatar-assets/audio/yay.mp3',import.meta.url)));
  const r3=(n)=>({type:'reward',claim:`2026-12-02:unit${n}:quiz`,percent:100,policy:3});
  let q=initial();q=applyAction(q,r3(1),1000);assert.equal(q.coins,28);q=applyAction(q,r3(2),2000);assert.equal(q.coins,51);q=applyAction(q,r3(3),3000);assert.equal(q.coins,104);assert.equal(applyAction(q,r3(3)),null);assert.equal(q.coinHistory.length,3);assert.equal(q.coinHistory[2].balance,q.coins);q=applyAction(q,{type:'patch',patch:{presets:[{name:'Sport',look:{slots:{},skin:'original',hairColor:'brown'}}]}});assert.equal(q.presets[0].name,'Sport');
+ // 7.4.7: no loss of equipped legacy pets or items, level/price checks on new purchases.
+ const legacy=migratePetUnlocks({...fresh,petUnlockVersion:undefined,pet:'🐲',accessory:'👑|🌈',coins:500,inventory:['🎩','🛏️']});
+ assert.deepEqual(legacy.inventory,['🎩','🛏️','pet:🐲','👑','🌈']);assert.equal(legacy.coins,500);assert.equal(migratePetUnlocks(legacy),legacy);
+ assert.equal(applyAction(legacy,{type:'patch',petPolicy:1,patch:{pet:'🦄'}}),null);
+ assert.equal(applyAction(legacy,{type:'patch',petPolicy:1,patch:{accessory:'⭐'}}),null);
+ const switched=applyAction(legacy,{type:'patch',petPolicy:1,patch:{pet:'🐣',accessory:''}});
+ assert.equal(applyAction(switched,{type:'patch',petPolicy:1,patch:{pet:'🐲',accessory:'👑|🌈'}}).pet,'🐲');
+ assert.equal(applyAction(legacy,{type:'buy',shopPolicy:1,item:'pet:🦄',price:160}),null);
+ const ready={...legacy,xp:50*14**2};assert.equal(applyAction(ready,{type:'buy',shopPolicy:1,item:'pet:🦄',price:0}),null);
+ const bought=applyAction(ready,{type:'buy',shopPolicy:1,item:'pet:🦄',price:160});assert.equal(bought.coins,340);assert(bought.inventory.includes('pet:🦄'));
+ assert.equal(applyAction(bought,{type:'buy',shopPolicy:1,item:'pet:🦄',price:160}),null);
+ assert.equal(applyAction(bought,{type:'patch',petPolicy:1,patch:{pet:'🦄'}}).pet,'🦄');
+ assert.equal(applyAction({...fresh,coins:500},{type:'buy',shopPolicy:1,item:'🏰',price:25,room:true}),null);
+ assert.equal(applyAction(fresh,{type:'patch',patch:{pet:'🦄',accessory:'⭐'}}).inventory.includes('pet:🦄'),true); // old pending op
+ console.log('PASS: pet migration, locked selections, price/level checks, duplicate buy and legacy replay');
  console.log('PASS: 6.4 reward 8–23, flashcards, repeat protection, legacy rewards, room purchase and position bounds');
  console.log('PASS: purchase, duplicate, insufficient funds, reward dedup, profile patch, pet feed, all 100 catalog items, 3 free recolorable items, custom colors and unchanged coins');
 } finally {fs.rmSync(tmp,{force:true});fs.rmSync(colorTmp,{force:true});}

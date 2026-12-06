@@ -19,7 +19,7 @@ const stubs = {
   window: {location:{search:''}},
   useAnswerDraft: () => ({ready:true}), contentSignature: () => '',
   ArcadeStudentHome: ({verification}) => verification,
-  UserCheck: () => null, ArcadeCompanion: () => null, AvatarIdentity: () => null,
+  UserCheck: () => null, ArrowRight: () => null, ArcadeCompanion: () => null, AvatarIdentity: () => null,
   SmartLearning: () => null, CompetitionNotice: () => null, Leaderboard: () => null,
 };
 const StudentArea = new Function(...Object.keys(stubs), compiled+'\nreturn StudentArea;')(...Object.values(stubs));

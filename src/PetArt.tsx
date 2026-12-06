@@ -1,10 +1,9 @@
 import type { CSSProperties } from 'react';
 import './pet-studio.css';
 
-// The original pet and avatar collections are now one shared pet catalogue.
-export const PETS = ['🐣','🐶','🐹','🐲','🐈','🐇','🦔','🐢','🦜','🐠','🦦','🐥','🦕','🐿️','🦊','🐱','🐰','🐻','🐼','🐸','🐧','🦄','🦁','🐯','🐨','🐵','🦉','🐺','🐙','🦋','🐝','🦖','🐬','🦝'];
-export const FREE_PET_ACCESSORIES = ['✨','🎀','👑','🧢','🌈','⭐'];
-export const PET_SHOP_ITEMS = [{id:'🎩',price:12,name:'Mũ thời trang'},{id:'🕶️',price:10,name:'Kính mát'},{id:'💎',price:20,name:'Kim cương'},{id:'🪄',price:18,name:'Đũa phép'}];
+import {FREE_PETS,PET_CATALOG,FREE_PET_ACCESSORIES,PET_SHOP_ITEMS} from './WorldUnlocks.ts';
+export {FREE_PET_ACCESSORIES,PET_SHOP_ITEMS} from './WorldUnlocks.ts';
+export const PETS=[...FREE_PETS,...PET_CATALOG.map(p=>p.pet)];
 export const PET_ACCESSORY_NAMES: Record<string,string> = {'':'Không đeo','✨':'Lấp lánh','🎀':'Nơ','👑':'Vương miện','🧢':'Mũ lưỡi trai','🌈':'Huy hiệu cầu vồng','⭐':'Huy hiệu sao','🎩':'Mũ thời trang','🕶️':'Kính mát','💎':'Huy hiệu kim cương','🪄':'Đũa phép'};
 export function availablePetAccessories(inventory: string[] = []) {return ['',...FREE_PET_ACCESSORIES,...PET_SHOP_ITEMS.filter(item=>inventory.includes(item.id)).map(item=>item.id)];}
 export const accessoryGroup=(a:string)=>['🎩','👑','🧢'].includes(a)?'hat':a==='🕶️'?'eyes':a==='🎀'?'bow':'badge';

@@ -11,3 +11,11 @@
 .vm-pet-accessories button{min-height:96px;font-size:44px}.vm-pet-accessories small{font-size:11px;text-align:center;line-height:1.25;font-weight:700}.vm-pet-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.vm-pet-section-head button{font-size:12px;margin-top:0}.vm-pet-shop-link{margin-top:6px}.vm-player-v2 .vm-room-pet{animation:vm-room-bob 4s ease-in-out infinite;z-index:1}.lx .lx-track .vm-pet-art{display:inline-block;position:relative;top:auto;left:auto;font-size:26px;line-height:1}.lx .lx-track .vm-pet-art>.vm-pet-base{position:absolute;top:0;left:0;font-size:1em;line-height:1.16}.lx .lx-mascot .vm-pet-art>.vm-pet-base{font-size:1em}.vm-profile-pet .vm-pet-art,.vm-companion-pet .vm-pet-art{vertical-align:middle}
 @media(prefers-reduced-motion:reduce){.vm-pet-animated,.vm-player-v2 .vm-room-pet{animation:none!important}}
 .vm-player-v2 .vm-room-pet{top:30%;font-size:clamp(76px,12vw,140px)}
+
+.vm-world-controls .vm-pet-catalog{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));max-height:365px}
+.vm-world-controls .vm-pet-catalog button{font-size:42px;min-height:112px;padding:8px 4px}
+.vm-world-controls .vm-pet-catalog button small,.vm-world-controls .vm-pet-accessories button small{font-size:11px;line-height:1.25;text-align:center;overflow-wrap:anywhere;font-weight:700}
+.vm-world-controls .vm-pet-cost{color:#795b27;font-size:10px!important}
+.vm-world-controls .vm-pet-catalog button.locked,.vm-world-controls .vm-pet-accessories button.locked{background:#f1eef5;border-color:#e0dbe7}
+.vm-world-controls .vm-pet-catalog button:disabled,.vm-world-controls .vm-pet-accessories button:disabled{cursor:not-allowed;opacity:.8}
+.vm-world-controls .vm-pet-catalog button.locked .vm-pet-art,.vm-world-controls .vm-pet-accessories button.locked .vm-pet-art{filter:saturate(.55)}
