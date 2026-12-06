@@ -72,6 +72,7 @@ import {
   setDoc,
   addDoc,
   updateDoc,
+  runTransaction,
   deleteDoc,
   onSnapshot,
   query,
@@ -129,174 +130,53 @@ const [testEnabled, setTestEnabled] = useState(false);
   'Stage 4',
   'Stage 5'
 ]);
-const [newGroupName, setNewGroupName] = useState('');
 const GROUPS_DOC_ID = 'vocab_groups';
+const groupsRef = () => doc(db, 'artifacts', appId, 'public', 'data', 'config', GROUPS_DOC_ID);
 
 const handleAddGroupName = async (rawName) => {
   const name = String(rawName || '').trim();
-  if (!name) throw new Error('Tên nhóm không được để trống.');
-  if (groupOptions.some((group) => group.toLowerCase() === name.toLowerCase())) throw new Error('Nhóm đã tồn tại.');
-  const updatedGroups = [...groupOptions, name];
-  const groupsRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', GROUPS_DOC_ID);
-  await setDoc(groupsRef, { groups: updatedGroups, updatedAt: Date.now() });
+  if (!name || name.length > 80) throw new Error('Nhập tên nhóm từ 1 đến 80 ký tự.');
+  const updatedGroups = await runTransaction(db, async (tx) => {
+    const ref = groupsRef();
+    const snap = await tx.get(ref);
+    const current = Array.isArray(snap.data()?.groups) ? snap.data().groups : groupOptions;
+    if (current.some(group => String(group).trim().toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'))) throw new Error('Lớp / nhóm này đã tồn tại.');
+    const next = [...current, name];
+    tx.set(ref, { groups: next, updatedAt: Date.now() }, { merge: true });
+    return next;
+  });
   setGroupOptions(updatedGroups);
   return name;
 };
 
-const handleAddGroup = async () => {
-  const name = newGroupName.trim();
-
-  if (!name) {
-    alert('Vui lòng nhập tên lớp / nhóm!');
-    return;
-  }
-
-  const exists = groupOptions.some(
-    (group) => group.toLowerCase() === name.toLowerCase()
-  );
-
-  if (exists) {
-    alert('Lớp / nhóm này đã tồn tại!');
-    return;
-  }
-
-  const updatedGroups = [...groupOptions, name];
-
-  try {
-    const groupsRef = doc(
-      db,
-      'artifacts',
-      appId,
-      'public',
-      'data',
-      'config',
-      GROUPS_DOC_ID
-    );
-
-    await setDoc(groupsRef, {
-      groups: updatedGroups,
-      updatedAt: Date.now()
-    });
-
-    setGroupOptions(updatedGroups);
-    setNewGroupName('');
-  } catch (error) {
-    console.error('Error saving vocabulary groups:', error);
-
-    alert(
-      'Lỗi Firestore:\n' +
-      `Code: ${error?.code || 'unknown'}\n` +
-      `Message: ${error?.message || 'unknown'}`
-    );
-  }
-};
-
+// Never remove a group from a student's access list or an existing lesson as a side effect.
 const handleDeleteGroup = async (groupName) => {
-  const confirmed = window.confirm(
-    `Bạn có chắc muốn xoá nhóm "${groupName}" không?\n\nNhóm này cũng sẽ được gỡ khỏi các bộ từ vựng và học sinh đang được gán nhóm này.`
-  );
-
-  if (!confirmed) return;
-
-  try {
-    const updatedGroups = groupOptions.filter(
-      (group) => group !== groupName
-    );
-
-    const groupsRef = doc(
-      db,
-      'artifacts',
-      appId,
-      'public',
-      'data',
-      'config',
-      GROUPS_DOC_ID
-    );
-
-    await setDoc(groupsRef, {
-      groups: updatedGroups,
-      updatedAt: Date.now()
-    });
-
-    setGroupOptions(updatedGroups);
-
-    // Gỡ nhóm khỏi Grammar Packs nhưng giữ nguyên nội dung bộ bài và kết quả cũ.
-    const grammarPacksRef = collection(db, 'artifacts', appId, 'public', 'data', 'grammar_packs');
-    const grammarPacksSnapshot = await getDocs(grammarPacksRef);
-    await Promise.all(grammarPacksSnapshot.docs.map(async (packDoc) => {
-      const data = packDoc.data();
-      const groups = Array.isArray(data.groups) && data.groups.length ? data.groups : (data.stage ? [data.stage] : []);
-      if (groups.includes(groupName)) {
-        const remaining = groups.filter((group) => group !== groupName);
-        await updateDoc(packDoc.ref, { groups: remaining, ...(remaining.length ? { stage: remaining[0] } : {}) });
-      }
-    }));
-
-    setSetGroups((prev) => prev.filter((group) => group !== groupName));
-
-    // Gỡ khỏi vocabulary sets
-    const setsRef = collection(
-      db,
-      'artifacts',
-      appId,
-      'public',
-      'data',
-      'vocab_sets'
-    );
-
-    const setsSnapshot = await getDocs(setsRef);
-
-    await Promise.all(
-      setsSnapshot.docs.map(async (setDoc) => {
-        const setData = setDoc.data();
-
-        const groups = Array.isArray(setData.groups)
-          ? setData.groups
-          : [];
-
-        if (groups.includes(groupName)) {
-          await updateDoc(setDoc.ref, {
-            groups: groups.filter(
-              (group) => group !== groupName
-            )
-          });
-        }
-      })
-    );
-
-    // Gỡ khỏi học sinh
-    const rosterRef = collection(db, 'roster');
-    const rosterSnapshot = await getDocs(rosterRef);
-
-    await Promise.all(
-      rosterSnapshot.docs.map(async (studentDoc) => {
-        const studentData = studentDoc.data();
-
-        const stages = Array.isArray(studentData.stages)
-          ? studentData.stages
-          : [];
-
-        if (stages.includes(groupName)) {
-          await updateDoc(studentDoc.ref, {
-            stages: stages.filter(
-              (stage) => stage !== groupName
-            )
-          });
-        }
-      })
-    );
-
-
-    alert(`Đã xoá nhóm "${groupName}" thành công.`);
-  } catch (error) {
-    console.error('Error deleting group:', error);
-
-    alert(
-      'Không thể xoá nhóm.\n\n' +
-      `Code: ${error?.code || 'unknown'}\n` +
-      `Message: ${error?.message || 'unknown'}`
-    );
+  const [students, vocabulary, grammar, tests] = await Promise.all([
+    getDocs(collection(db, 'roster')),
+    getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'vocab_sets')),
+    getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'grammar_packs')),
+    getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'vocab_tests'))
+  ]);
+  const matches = value => String(value || '').trim().toLocaleLowerCase('vi') === String(groupName).trim().toLocaleLowerCase('vi');
+  const usesGroup = data => (Array.isArray(data.groups) && data.groups.some(matches)) || matches(data.stage);
+  const studentCount = students.docs.filter(d => Array.isArray(d.data().stages) && d.data().stages.some(matches)).length;
+  const vocabCount = vocabulary.docs.filter(d => usesGroup(d.data())).length;
+  const grammarCount = grammar.docs.filter(d => usesGroup(d.data())).length;
+  const testCount = tests.docs.filter(d => usesGroup(d.data())).length;
+  if (studentCount || vocabCount || grammarCount || testCount) {
+    throw new Error(`Nhóm đang được sử dụng: ${studentCount} học sinh, ${vocabCount} bộ từ, ${grammarCount} bộ ngữ pháp, ${testCount} bài kiểm tra. Hãy chuyển sang nhóm khác trước khi xóa.`);
   }
+  const updatedGroups = await runTransaction(db, async tx => {
+    const ref = groupsRef();
+    const snap = await tx.get(ref);
+    const current = Array.isArray(snap.data()?.groups) ? snap.data().groups : groupOptions;
+    const next = current.filter(group => group !== groupName);
+    tx.set(ref, { groups: next, updatedAt: Date.now() }, { merge: true });
+    return next;
+  });
+  setGroupOptions(updatedGroups);
+  setSetGroups(prev => prev.filter(group => group !== groupName));
+  setRosterStages(prev => prev.filter(group => group !== groupName));
 };
   const [selectedStudent, setSelectedStudent] = useState('');
 const [dateFrom, setDateFrom] = useState('');
@@ -334,6 +214,7 @@ const [roster, setRoster] = useState([]);
 const [importedStudents, setImportedStudents] = useState([]);
 const [importError, setImportError] = useState('');
 const [isImporting, setIsImporting] = useState(false);
+const rosterImportLock = useRef(false);
 
 // Vocabulary import
 const [isImportingVocabulary, setIsImportingVocabulary] = useState(false);
@@ -434,11 +315,13 @@ const [vocabImportError, setVocabImportError] = useState('');
   }
 };
 const handleImportRosterStudents = async () => {
+  if (rosterImportLock.current) return;
   if (importedStudents.length === 0) {
     alert('Vui lòng chọn file và kiểm tra danh sách trước.');
     return;
   }
 
+  rosterImportLock.current = true;
   setIsImporting(true);
 
   try {
@@ -503,6 +386,7 @@ const handleImportRosterStudents = async () => {
       'Không thể nhập danh sách. Vui lòng kiểm tra kết nối và quyền truy cập Firestore.'
     );
   } finally {
+    rosterImportLock.current = false;
     setIsImporting(false);
   }
 };
@@ -1121,7 +1005,7 @@ const setPayload = {
   localStorage.setItem('vocab_student_code', studentCode);
   localStorage.setItem('vocab_student_name', studentName);
   localStorage.setItem('vocab_student_class', studentClass);
-  if (activeSet && !scoreData.rewardHandled) awardPracticeXP(studentCode, activeSet.id, String(scoreData.mode || 'practice'), Number(scoreData.score || 0), Number(scoreData.total || 0));
+  if (activeSet && !scoreData.rewardHandled) awardPracticeXP(studentCode, activeSet.id, String(scoreData.mode || 'practice'), Number(scoreData.score || 0), Number(scoreData.total || 0), false, scoreData.rewardQuality);
   if (activeSet) recordStudyOutcome(studentCode, activeSet, scoreData);
   setLatestScoreData(scoreData);
   setActiveStudyMode('completed');
@@ -1299,9 +1183,6 @@ const setPayload = {
   setGroups={setGroups}
 setSetGroups={setSetGroups}
 groupOptions={groupOptions}
-newGroupName={newGroupName}
-setNewGroupName={setNewGroupName}
-handleAddGroup={handleAddGroup}
 handleDeleteGroup={handleDeleteGroup}
 handleAddGroupName={handleAddGroupName}
   terms={terms}
@@ -1526,9 +1407,6 @@ function TeacherDashboard({
   setSetGroups,
   groupOptions,
   handleAddGroupName,
-  newGroupName,
-  setNewGroupName,
-  handleAddGroup,
   handleDeleteGroup,
   terms,
   setTerms,
@@ -1596,6 +1474,42 @@ setRosterStages,
   const [activeTab, setActiveTab] = useState('overview');
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterGroupFilter, setRosterGroupFilter] = useState('');
+  const [showGroupManager, setShowGroupManager] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [groupBusy, setGroupBusy] = useState(false);
+  const [groupFeedback, setGroupFeedback] = useState({ error: false, text: '' });
+  const groupMutationLock = useRef(false);
+  const groupInputRef = useRef(null);
+  const addRosterGroup = async () => {
+    if (groupMutationLock.current || !newGroupName.trim()) return;
+    groupMutationLock.current = true;
+    setGroupBusy(true);
+    setGroupFeedback({ error: false, text: '' });
+    try {
+      const name = await handleAddGroupName(newGroupName);
+      setRosterStages(prev => prev.includes(name) ? prev : [...prev, name]);
+      setNewGroupName('');
+      setGroupFeedback({ error: false, text: `Đã thêm và chọn nhóm “${name}”.` });
+      groupInputRef.current?.focus();
+    } catch (error) {
+      setGroupFeedback({ error: true, text: error?.message || 'Không thể thêm nhóm. Vui lòng thử lại.' });
+    } finally { groupMutationLock.current = false; setGroupBusy(false); }
+  };
+  const removeRosterGroup = async (group) => {
+    if (groupMutationLock.current || !window.confirm(`Xóa nhóm “${group}” khỏi danh sách? Chỉ có thể xóa nhóm chưa được sử dụng.`)) return;
+    groupMutationLock.current = true;
+    setGroupBusy(true);
+    setGroupFeedback({ error: false, text: '' });
+    try {
+      await handleDeleteGroup(group);
+      if (rosterGroupFilter === group) setRosterGroupFilter('');
+      if (selectedGroup === group) setSelectedGroup('');
+      setGroupFeedback({ error: false, text: `Đã xóa nhóm “${group}”.` });
+    } catch (error) {
+      setGroupFeedback({ error: true, text: error?.message || 'Không thể xóa nhóm. Vui lòng thử lại.' });
+    } finally { groupMutationLock.current = false; setGroupBusy(false); }
+  };
+
   const [selectedGroup, setSelectedGroup] = useState('');
   const classCount = new Set(roster.map((r: any) => String(r.className || '').trim()).filter(Boolean)).size;
   const filteredRoster = roster.filter((r: any) => {
@@ -1673,6 +1587,7 @@ const [testQuestionPrompt, setTestQuestionPrompt] = useState('');
 const [testQuestionOptions, setTestQuestionOptions] = useState(['', '', '', '']);
 const [testQuestionAnswer, setTestQuestionAnswer] = useState('');
 const [testSaving, setTestSaving] = useState(false);
+const testSaveLock = useRef(false);
 
 const handleTestExcelImport = async (event) => {
   const file = event.target.files?.[0];
@@ -1804,6 +1719,7 @@ const handleEditTest = (test) => {
 };
 
 const handleSaveTest = async () => {
+  if (testSaveLock.current) return;
   if (editingQuestionIndex >= 0) { alert("Hãy lưu hoặc hủy câu hỏi đang sửa trước."); return; }
   const linkedSet = sets.find(set => set.id === selectedTestSetId);
 
@@ -1822,6 +1738,7 @@ const handleSaveTest = async () => {
     return;
   }
 
+  testSaveLock.current = true;
   setTestSaving(true);
 
   try {
@@ -1858,9 +1775,32 @@ const handleSaveTest = async () => {
     console.error('Error saving test:', error);
     alert('Không lưu được bài kiểm tra. Hãy kiểm tra quyền Firestore.');
   } finally {
+    testSaveLock.current = false;
     setTestSaving(false);
   }
 };
+
+const renderTestSaveActions = (position: 'top' | 'bottom') => (
+    <div className={`flex flex-wrap gap-3 ${position === 'top' ? 'border-b border-slate-100 pb-4' : 'border-t border-slate-100 pt-4'}`}>
+      <button
+        type="button"
+        onClick={handleSaveTest}
+        disabled={testSaving || editingQuestionIndex >= 0}
+        className="rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white disabled:opacity-50"
+      >
+        {testSaving ? 'Đang lưu...' : 'Lưu bài kiểm tra'}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setIsCreatingTest(false)}
+        disabled={testSaving}
+        className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 disabled:opacity-50"
+      >
+        Hủy
+      </button>
+    </div>
+);
 
 const handleDeleteTest = async (test) => {
   const confirmed = window.confirm(
@@ -2041,29 +1981,8 @@ const handleDeleteSelectedResults = async () => {
       Chọn một hoặc nhiều lớp / nhóm được phép sử dụng bộ từ này.
     </p>
   </div>
-<div className="flex flex-col sm:flex-row gap-2 mb-4">
-  <input
-    type="text"
-    value={newGroupName}
-    onChange={(e) => setNewGroupName(e.target.value)}
-    onKeyDown={(e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        handleAddGroup();
-      }
-    }}
-    placeholder="Ví dụ: 3A, 4B, Summer Class..."
-    className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm outline-none"
-  />
-
-  <button
-    type="button"
-    onClick={handleAddGroup}
-    className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 transition"
-  >
-    + Thêm lớp / nhóm
-  </button>
-</div>
+  <p className="mb-3 text-xs text-indigo-700">Thêm hoặc quản lý nhóm tại Học sinh &amp; lớp → Thêm học sinh mới.</p>
+  {groupOptions.length === 0 && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Chưa có nhóm nào. Hãy tạo nhóm trong Học sinh &amp; lớp trước.</p>}
   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
     {groupOptions.map((group) => {
   const isSelected = setGroups.includes(group);
@@ -2112,19 +2031,6 @@ const handleDeleteSelectedResults = async () => {
         </span>
       </label>
 
-      {/* Xoá nhóm */}
-      <button
-        type="button"
-        onClick={() => handleDeleteGroup(group)}
-        className={`shrink-0 p-1.5 rounded-lg transition ${
-          isSelected
-            ? 'text-white/70 hover:text-white hover:bg-white/20'
-            : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
-        }`}
-        title={`Xoá nhóm "${group}"`}
-      >
-        🗑️
-      </button>
     </div>
   );
 })}
@@ -2395,7 +2301,7 @@ const handleDeleteSelectedResults = async () => {
 ) : activeTab === 'analytics' ? (
   <TeacherInsights db={db} appId={appId} roster={roster} vocabResults={results} testResults={vocabTestResults} sets={sets} />
 ) : activeTab === 'grammar' ? (
-  <GrammarPractice db={db} appId={appId} teacher={true} groupOptions={groupOptions} onAddGroupName={handleAddGroupName} onDeleteGroup={handleDeleteGroup} />
+  <GrammarPractice db={db} appId={appId} teacher={true} groupOptions={groupOptions} />
 ) : activeTab === 'tests' ? (
   <div className="space-y-5">
     <div className="flex items-center justify-between gap-3">
@@ -2449,6 +2355,7 @@ const handleDeleteSelectedResults = async () => {
     <h3 className="text-lg font-bold text-slate-800">
       {editingTestId ? 'Chỉnh sửa bài kiểm tra' : 'Tạo bài kiểm tra mới'}
     </h3>
+    {renderTestSaveActions('top')}
 
     <div>
       <label className="block text-sm font-semibold mb-2">
@@ -2469,7 +2376,7 @@ const handleDeleteSelectedResults = async () => {
       <textarea
         value={testReminder}
         onChange={(e) => setTestReminder(e.target.value)}
-        placeholder="Ví dụ: Các em hoàn thành bài Test Unit 2 trước thứ Sáu nhé!"
+        placeholder="Ví dụ: Các bạn hoàn thành bài Test Unit 2 trước thứ Sáu nhé!"
         rows={3}
         className="w-full rounded-xl border border-slate-300 px-4 py-3"
       />
@@ -2736,24 +2643,7 @@ const handleDeleteSelectedResults = async () => {
       )}
     </div>
 
-    <div className="flex flex-wrap gap-3">
-      <button
-        type="button"
-        onClick={handleSaveTest}
-        disabled={testSaving || editingQuestionIndex >= 0}
-        className="rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white disabled:opacity-50"
-      >
-        {testSaving ? 'Đang lưu...' : 'Lưu bài kiểm tra'}
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setIsCreatingTest(false)}
-        className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700"
-      >
-        Hủy
-      </button>
-    </div>
+    {renderTestSaveActions('bottom')}
   </div>
 )}
 
@@ -3291,6 +3181,7 @@ const handleDeleteSelectedResults = async () => {
       type="file"
       accept=".xlsx,.xls,.csv"
       onChange={handleRosterFileChange}
+      disabled={isImporting}
       className="block w-full text-sm text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold hover:file:bg-indigo-100"
     />
 
@@ -3320,6 +3211,7 @@ const handleDeleteSelectedResults = async () => {
         </h4>
         <button
           type="button"
+          disabled={isImporting}
           onClick={() => {
             setImportedStudents([]);
             setVocabImportError('');
@@ -3374,6 +3266,12 @@ const handleDeleteSelectedResults = async () => {
       <p className="text-xs text-slate-500">
         Hãy kiểm tra dữ liệu trước khi nhấn nút nhập. Các mã trùng sẽ được xử lý khi nhập.
       </p>
+      <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-3">
+        <button type="button" disabled={isImporting} onClick={handleImportRosterStudents}
+          className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-sm font-bold transition">
+          {isImporting ? 'Đang nhập...' : `Nhập ${importedStudents.length} học sinh`}
+        </button>
+      </div>
     </div>
   )}
 </div>
@@ -3401,57 +3299,6 @@ const handleDeleteSelectedResults = async () => {
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100"
                     />
                   </div>
-<div className="md:col-span-3">
-  <label className="block text-sm font-semibold text-slate-600 mb-2">
-    Nhóm / chương trình đang học
-  </label>
-
-  <div className="flex flex-wrap gap-3">
-    
-    {groupOptions.map((group) => (
-  <div
-    key={group}
-    className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:border-indigo-200 transition"
-  >
-    <label className="flex items-center gap-2 flex-1 cursor-pointer">
-      <input
-  type="checkbox"
-  checked={rosterStages.includes(group)}
-  onChange={(e) => {
-    if (e.target.checked) {
-      setRosterStages((prev) => [...prev, group]);
-    } else {
-      setRosterStages((prev) =>
-        prev.filter((item) => item !== group)
-      );
-    }
-  }}
-  className="w-4 h-4 accent-indigo-600"
-/>
-
-      <span className="text-sm font-semibold text-slate-700">
-        {group}
-      </span>
-    </label>
-
-    <button
-      type="button"
-      onClick={() => handleDeleteGroup(group)}
-      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
-      title={`Xoá nhóm ${group}`}
-    >
-      🗑️
-    </button>
-  </div>
-))}
-  </div>
-
-  {rosterStages.length > 0 && (
-    <p className="mt-2 text-xs text-slate-500">
-      Đã chọn: {rosterStages.join(', ')}
-    </p>
-  )}
-</div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-600 mb-1">
                       Họ và tên
@@ -3478,10 +3325,41 @@ const handleDeleteSelectedResults = async () => {
                     />
                   </div>
 
+                  <section className="md:col-span-3 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 sm:p-5" aria-label="Nhóm học tập">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h4 className="font-bold text-slate-800">Nhóm / chương trình học</h4>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-500">Chọn một hoặc nhiều nhóm để cấp quyền học Vocabulary và Grammar. Khác với ô Lớp ở trên.</p>
+                      </div>
+                      <button type="button" aria-expanded={showGroupManager} disabled={groupBusy} aria-controls="roster-group-manager" onClick={()=>{setShowGroupManager(v=>!v);setGroupFeedback({error:false,text:''});}} className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 sm:text-sm"><Plus size={15}/> {showGroupManager?'Thu gọn quản lý':'Thêm lớp / nhóm'}</button>
+                    </div>
+                    <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {groupOptions.map(group=>{
+                        const selected=rosterStages.includes(group);
+                        const count=roster.filter(student=>Array.isArray(student.stages)&&student.stages.includes(group)).length;
+                        return <label key={group} className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition ${selected?'border-indigo-400 bg-indigo-100 text-indigo-900':'border-slate-200 bg-white text-slate-700 hover:border-indigo-300'}`}>
+                          <input type="checkbox" checked={selected} disabled={groupBusy} onChange={e=>{const checked=e.target.checked;setRosterStages(prev=>checked?[...new Set([...prev,group])]:prev.filter(item=>item!==group));}} className="h-4 w-4 shrink-0 accent-indigo-600"/>
+                          <span className="min-w-0 flex-1"><span className="block break-words text-sm font-bold">{group}</span><span className="block text-xs font-normal text-slate-500">{count} học sinh</span></span>
+                        </label>;
+                      })}
+                    </div>
+                    {groupOptions.length===0&&<p className="mt-3 text-sm text-slate-500">Chưa có nhóm. Thêm nhóm đầu tiên để bắt đầu.</p>}
+                    <p className="mt-3 break-words text-xs font-semibold text-indigo-700" aria-live="polite">{rosterStages.length?`Đã chọn ${rosterStages.length} nhóm: ${rosterStages.join(' · ')}`:'Chưa chọn nhóm học tập'}</p>
+                    {showGroupManager&&<div id="roster-group-manager" className="mt-4 space-y-3 rounded-xl border border-indigo-100 bg-white p-3 sm:p-4">
+                      <div><h5 className="text-sm font-bold text-slate-800">Quản lý lớp / nhóm</h5><p className="mt-1 text-xs text-slate-500">Danh sách dùng chung cho tất cả học sinh và bộ bài.</p></div>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input ref={groupInputRef} value={newGroupName} disabled={groupBusy} maxLength={80} aria-label="Tên lớp hoặc nhóm mới" placeholder="Ví dụ: Stage 6, B2, Flyers" onChange={e=>setNewGroupName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void addRosterGroup();}}} className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"/>
+                        <button type="button" disabled={groupBusy||!newGroupName.trim()} onClick={()=>void addRosterGroup()} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">{groupBusy?'Đang xử lý...':'+ Tạo nhóm'}</button>
+                      </div>
+                      {groupOptions.length>0&&<div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">{groupOptions.map(group=><span key={group} className="inline-flex max-w-full items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600"><span className="min-w-0 break-words">{group}</span><button type="button" disabled={groupBusy} aria-label={`Xóa nhóm ${group}`} title="Chỉ xóa nhóm chưa được sử dụng" onClick={()=>void removeRosterGroup(group)} className="shrink-0 rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"><Trash2 size={14}/></button></span>)}</div>}
+                      {groupFeedback.text&&<p role={groupFeedback.error?'alert':'status'} className={`rounded-lg p-2.5 text-xs ${groupFeedback.error?'bg-rose-50 text-rose-700':'bg-emerald-50 text-emerald-700'}`}>{groupFeedback.text}</p>}
+                    </div>}
+                  </section>
                   <div className="md:col-span-3 flex flex-wrap gap-2">
                     <button
                       type="submit"
-                      className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition"
+                      disabled={groupBusy}
+                      className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition disabled:opacity-50"
                     >
                       {editingRosterCode ? 'Lưu chỉnh sửa' : '+ Thêm học sinh'}
                     </button>
@@ -3489,11 +3367,13 @@ const handleDeleteSelectedResults = async () => {
                     {editingRosterCode && (
                       <button
                         type="button"
+                        disabled={groupBusy}
                         onClick={() => {
                           setEditingRosterCode('');
                           setRosterCode('');
                           setRosterName('');
                           setRosterClass('');
+                          setRosterStages([]);
                         }}
                         className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-semibold"
                       >
@@ -3768,50 +3648,17 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
     <div className="space-y-6">
        {isStudentVerified && <ArcadeCompanion studentCode={studentCode} db={db} appId={appId} visible={false} />}
        {isStudentVerified && <CompetitionNotice db={db} appId={appId} studentCode={studentCode}/>}
-       {isStudentVerified && activeSet && !['menu','player-world','grammar-practice','smart-grammar'].includes(activeStudyMode) && <Leaderboard key={activeStudyMode==='assigned-test'?selectedTestId:activeSet.id} db={db} appId={appId} studentCode={studentCode} scopeId={activeStudyMode==='assigned-test'?selectedTestId:activeSet.id} modes={activeStudyMode==='assigned-test'?['vocab-test']:activeStudyMode==='smart-vocab'?['smart-review']:activeStudyMode==='completed'&&vocabModes.includes(latestScoreData?.mode)?[latestScoreData.mode]:vocabModes.includes(activeStudyMode)?[activeStudyMode]:activeStudyMode==='arcade-mini-games'?vocabModes.filter(m=>m.startsWith('arcade-')||['treasure-hunt','word-cafe','nomnom'].includes(m)):vocabModes} title={activeStudyMode==='assigned-test'?(selectedTest?.title||'Vocabulary Test'):activeSet.title}/>}
-       {activeStudyMode === 'player-world' ? (
+       {isStudentVerified && activeSet && !['menu','player-world','grammar-practice','smart-grammar','smart-vocab'].includes(activeStudyMode) && <Leaderboard key={activeStudyMode==='assigned-test'?selectedTestId:activeSet.id} db={db} appId={appId} studentCode={studentCode} scopeId={activeStudyMode==='assigned-test'?selectedTestId:activeSet.id} modes={activeStudyMode==='assigned-test'?['vocab-test']:activeStudyMode==='completed'&&vocabModes.includes(latestScoreData?.mode)?[latestScoreData.mode]:vocabModes.includes(activeStudyMode)?[activeStudyMode]:activeStudyMode==='arcade-mini-games'?vocabModes.filter(m=>m.startsWith('arcade-')||['treasure-hunt','word-cafe','nomnom'].includes(m)):vocabModes} title={activeStudyMode==='assigned-test'?(selectedTest?.title||'Vocabulary Test'):activeSet.title}/>}
+       {isStudentVerified && activeStudyMode === 'player-world' ? (
   <div className="vm-world-page"><button type="button" className="vm-world-back" onClick={() => setActiveStudyMode('menu')}>← Quay lại trang chủ</button><ArcadePlayerHub db={db} appId={appId} studentCode={studentCode} /></div>
-) : activeStudyMode === 'grammar-practice' ? (
+) : isStudentVerified && activeStudyMode === 'grammar-practice' ? (
   <><ArcadeCompanion studentCode={studentCode} visible embedded studentName={studentName} subtitle="Grammar Practice"/><GrammarPractice db={db} appId={appId} studentStages={studentStages} studentCode={studentCode} studentName={studentName} studentClass={studentClass} groupOptions={groupOptions} onOpenMistakes={()=>setActiveStudyMode('smart-grammar')} onBack={() => setActiveStudyMode('menu')} /></>
-) : activeStudyMode === 'smart-grammar' ? (
+) : isStudentVerified && activeStudyMode === 'smart-grammar' ? (
   <Suspense fallback={<p>Đang mở bài ôn…</p>}><SmartLearning area="grammar" db={db} appId={appId} studentCode={studentCode} sets={[]} onBack={()=>setActiveStudyMode('grammar-practice')} onOpenGrammar={()=>setActiveStudyMode('grammar-practice')} onOpenVocabulary={()=>{}} /></Suspense>
-) : activeStudyMode === 'menu' ? (
+) : activeStudyMode === 'smart-vocab' && isStudentVerified ? (
+  <Suspense fallback={<p>Đang mở bài ôn…</p>}><SmartLearning area="vocabulary" db={db} appId={appId} studentCode={studentCode} sets={sets} onBack={()=>setActiveStudyMode('menu')} onOpenVocabulary={(id)=>{if(id)setSelectedSetId(id);setActiveStudyMode('vocabulary-menu')}} onOpenGrammar={()=>setActiveStudyMode('grammar-practice')}/></Suspense>
+) : activeStudyMode === 'menu' || !isStudentVerified ? (
   <>
-    {/* TEST REMINDERS */}
-    {isStudentVerified && vocabTests.filter((test) =>
-      test.reminder?.trim() &&
-      test.enabled !== false &&
-      sets.some((set) => set.id === test.setId && set.testEnabled !== false) 
-    ).length > 0 && (
-      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
-        <div className="mb-3 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-2xl">📢</div>
-          <div>
-            <h3 className="font-extrabold text-amber-900">Thông báo & nhắc nhở</h3>
-            <p className="text-xs text-amber-800">Thông tin từ giáo viên dành cho các bài kiểm tra của em</p>
-          </div>
-        </div>
-        <div className="space-y-3">
-          {vocabTests.filter((test) =>
-            test.reminder?.trim() &&
-            test.enabled !== false &&
-            sets.some((set) => set.id === test.setId && set.testEnabled !== false)
-          ).map((test) => (
-            <div key={test.id} className="rounded-xl border border-amber-100 bg-white p-4">
-              <p className="font-bold text-slate-800">{test.title}</p>
-              <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{test.reminder}</p>
-              {test.dueDate && (
-                <p className="mt-2 inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700">
-                  Hạn hoàn thành: {new Date(`${test.dueDate}T00:00:00`).toLocaleDateString('vi-VN')}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
-    )}
-
-    {isStudentVerified && <button type="button" className="vm-world-entry" onClick={() => setActiveStudyMode('player-world')}><AvatarIdentity studentCode={studentCode}/><span><strong>Thế giới nhỏ của bạn</strong><small>Avatar Studio · My Pet · Rewards Shop · Pet World</small></span><span aria-hidden="true">Khám phá →</span></button>}
     {/* STUDENT HOME — ARCADE PHASE 1. Verification and navigation logic remain in App.tsx. */}
     <ArcadeStudentHome
       studentName={studentName}
@@ -3819,10 +3666,21 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
       isStudentVerified={isStudentVerified}
       onVocabulary={() => { if (!isStudentVerified) { alert('Vui lòng xác nhận mã học sinh trước.'); return; } setActiveStudyMode('vocabulary-menu'); }}
       onGrammar={() => { if (!isStudentVerified) { alert('Vui lòng xác nhận mã học sinh trước.'); return; } setActiveStudyMode('grammar-practice'); }}
+      afterPractice={isStudentVerified ? (
+        <>
+          {isStudentVerified && <button type="button" className="group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-100 via-teal-50 to-amber-50 px-3 py-3 text-left text-emerald-950 shadow-[0_4px_0_#b4e5cd] transition-colors hover:border-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 sm:gap-4 sm:px-5 sm:py-4" onClick={()=>setActiveStudyMode('smart-vocab')}>
+      <span aria-hidden="true" className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/80 bg-white/80 text-2xl shadow-sm sm:h-12 sm:w-12">🧠<span className="absolute -right-1 -top-1 text-sm">✨</span></span>
+      <span className="min-w-0 flex-1"><strong className="block text-base font-black leading-tight sm:text-xl">Góc ôn tập thông minh</strong><small className="mt-1 block text-xs font-semibold leading-snug text-emerald-800 sm:text-sm">Daily Mission · Ôn từ & kiếm xu mỗi ngày</small></span>
+      <span className="shrink-0 rounded-xl border border-amber-300 bg-amber-100 px-2 py-1.5 text-center text-amber-950 shadow-sm sm:px-3"><small className="block text-[10px] font-bold leading-tight sm:text-xs">Tối đa/ngày</small><strong className="block whitespace-nowrap text-sm font-black leading-snug sm:text-lg">🪙 35 xu</strong></span>
+      <ArrowRight aria-hidden="true" className="hidden h-5 w-5 shrink-0 text-emerald-800 sm:block"/>
+    </button>}
+          {isStudentVerified && <button type="button" className="vm-world-entry" onClick={() => setActiveStudyMode('player-world')}><AvatarIdentity studentCode={studentCode}/><span><strong>Thế giới nhỏ của bạn</strong><small>Tạo nhân vật · Thời trang · My Pet · Pet World</small></span><span aria-hidden="true">Khám phá →</span></button>}
+        </>
+      ) : null}
       verification={
-        <div className="grid grid-cols-1 gap-5 sm:p-2 lg:grid-cols-2">
+        <div className="vm-login-layout">
 {/* Student verification card */}
-    <div className="rounded-2xl border border-sky-100 bg-sky-50/70 p-5">
+    <div className="vm-login-form">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-100 text-sky-700">
           <UserCheck className="h-5 w-5" />
@@ -3830,22 +3688,22 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
 
         <div>
           <h3 className="font-extrabold text-slate-800">
-            Thông tin học sinh
+            Chào mừng bạn!
           </h3>
           <p className="text-xs text-slate-500">
-            Xác nhận để lưu kết quả học tập
+            Đăng nhập bằng mã học sinh để bắt đầu.
           </p>
         </div>
       </div>
 
       {!isStudentVerified ? (
         <>
-          <label className="mb-2 block text-sm font-bold text-slate-700">
+          <label htmlFor="vm-student-login-code" className="mb-2 block text-sm font-bold text-slate-700">
             Mã học sinh
           </label>
 
           <input
-            type={showLoginCode?"text":"password"}
+            id="vm-student-login-code" type={showLoginCode?"text":"password"}
             placeholder="Nhập mã học sinh của bạn"
             autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={128}
             value={loginCode}
@@ -3892,6 +3750,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
         </div>
       )}
     </div>
+    <div className="vm-login-art" aria-hidden="true"><div className="vm-login-orbit"><span>🚀</span><i>⭐</i><i>📚</i><i>💎</i></div><h3>Ready for adventure?</h3><p>Học mỗi ngày · Kiếm xu · Mở khóa thế giới của bạn</p></div>
         </div>
       }
     />
@@ -3902,7 +3761,12 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
   <ArcadeCompanion studentCode={isStudentVerified ? studentCode : ''} visible embedded studentName={isStudentVerified ? studentName : 'Bạn nhỏ'} subtitle={`${activeSet?.title || 'Bộ từ vựng'} · ${activeSet?.terms?.length || 0} từ vựng`} />
 )}
 
-{showStudentProgress ? (
+{isStudentVerified && activeStudyMode === 'vocabulary-menu' && (()=>{
+ const reminders=vocabTests.filter(test=>test.reminder?.trim()&&test.enabled!==false&&sets.some(set=>set.id===test.setId&&set.testEnabled!==false));
+ if(!reminders.length)return null;
+ return <section className="vm-vocab-reminders" aria-label="Thông báo từ giáo viên"><header><span aria-hidden="true">📬</span><div><h3>Thông báo &amp; nhắc nhở</h3><p>Lời nhắn từ giáo viên dành cho bạn</p></div><b>{reminders.length} lời nhắn</b></header><div className="vm-reminder-list">{reminders.map(test=><article key={test.id}><span aria-hidden="true">📝</span><div><strong>{test.title}</strong><p>{test.reminder}</p>{test.dueDate&&<small>📅 Hạn hoàn thành: {new Date(`${test.dueDate}T00:00:00`).toLocaleDateString('vi-VN')}</small>}</div></article>)}</div></section>;
+})()}
+{!isStudentVerified ? null : showStudentProgress ? (
   <StudentProgress
     studentCode={studentCode}
     db={db}
@@ -3975,7 +3839,6 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
     <button type="button" onClick={() => setActiveStudyMode('menu')} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">← Trang chủ</button>
   </div>
 
-  {isStudentVerified && <button type="button" className="flex w-full items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left font-bold text-emerald-800" onClick={()=>setActiveStudyMode('smart-vocab')}><span>🧠 Góc ôn tập thông minh <small className="block mt-1 font-medium">Daily Mission · Nhận thêm tới 35 xu/ngày</small></span><span>→</span></button>}
   {/* Section heading */}
   <div className="flex flex-wrap items-end justify-between gap-3 px-1">
     <div>
@@ -3997,17 +3860,17 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
 
 {/* Vocabulary tests */}
 {activeSet.testEnabled !== false && vocabTests.some(test => test.setId === activeSet.id && test.enabled !== false) && (
-  <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5">
+  <div className="overflow-hidden rounded-3xl border-2 border-violet-300 bg-gradient-to-br from-violet-100 via-indigo-50 to-amber-50 p-5 shadow-[0_5px_0_#d9cafa] sm:p-6">
     <div className="flex items-start gap-3">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-2xl">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-3xl shadow-md ring-1 ring-violet-200">
         📝
       </div>
       <div className="min-w-0 flex-1">
-        <h3 className="font-extrabold text-slate-800">
+        <p className="text-xs font-black uppercase tracking-widest text-violet-700">Vocabulary Challenge · 🏆</p><h3 className="text-xl font-black text-violet-950 sm:text-2xl">
           Bài kiểm tra
         </h3>
         <p className="mt-1 text-sm text-slate-600">
-          Chọn đề kiểm tra cho bộ từ vựng này.
+          Thử sức với bài kiểm tra, ghi điểm và chinh phục bảng xếp hạng!
         </p>
       </div>
     </div>
@@ -4027,7 +3890,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
           .map((test) => (
             <div
               key={test.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-white p-4 shadow-sm"
             >
               <div>
                 <p className="font-bold text-slate-800">{test.title}</p>
@@ -4043,9 +3906,9 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
                   setTestSubmitted(false);setTestScoreData(null);setTestAnswers({});setSelectedTestId(test.id);
                   setActiveStudyMode('assigned-test');
                 }}
-                className="rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-xl bg-violet-700 px-5 py-3 font-extrabold text-white shadow-[0_3px_0_#4c1d95] transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Làm bài
+                Làm bài →
               </button>
             </div>
           ))}
@@ -4150,8 +4013,6 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
 
 </div>
 
-      ) : activeStudyMode === 'smart-vocab' && isStudentVerified ? (
-        <Suspense fallback={<p>Đang mở bài ôn…</p>}><SmartLearning area="vocabulary" db={db} appId={appId} studentCode={studentCode} sets={[activeSet]} onBack={()=>setActiveStudyMode('vocabulary-menu')} onOpenVocabulary={()=>setActiveStudyMode('vocabulary-menu')} onOpenGrammar={()=>setActiveStudyMode('grammar-practice')}/></Suspense>
       ) : activeStudyMode === 'arcade-mini-games' ? (
         <ArcadeMiniGames key={activeSet.id} activeSet={activeSet} studentCode={studentCode} onBack={() => setActiveStudyMode('vocabulary-menu')} onFinish={handleSaveScore} onOpenLegacy={(mode) => setActiveStudyMode(mode)} />
       ) : activeStudyMode === 'flashcards' ? (
@@ -4184,7 +4045,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
   />
       ) : activeStudyMode === 'assigned-test' ? (
   <div className="space-y-6">
-    {selectedTest && !testDraft.ready ? <section className="rounded-2xl border p-5"><p role="status">Đang tải câu trả lời đã lưu…</p><button onClick={()=>{setActiveStudyMode('menu');setSelectedTestId('')}}>← Quay lại</button></section> : selectedTest ? (
+    {selectedTest && !testDraft.ready ? <section className="rounded-2xl border p-5"><p role="status">Đang tải câu trả lời đã lưu…</p><button onClick={()=>{setActiveStudyMode('vocabulary-menu');setSelectedTestId('')}}>← Quay lại</button></section> : selectedTest ? (
       <>
         {testDraft.status==='Không lưu được trên máy'&&<p role="alert">Chưa lưu được bài làm. Hãy thử lại.</p>}
         <div className="overflow-hidden rounded-3xl border border-violet-100 bg-white shadow-sm">
@@ -4198,7 +4059,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
             </div>
             <button
               onClick={() => {
-                setActiveStudyMode('menu');
+                setActiveStudyMode('vocabulary-menu');
                 setSelectedTestId('');
                 setTestAnswers({});
                 setTestSubmitted(false);
@@ -4268,7 +4129,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
                     [index]: event.target.value
                   }))
                 }
-                placeholder="Nhập câu trả lời của em..."
+                placeholder="Nhập câu trả lời của bạn..."
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none transition placeholder:text-slate-400 focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-100 disabled:cursor-not-allowed disabled:opacity-70"
               />
             )}
@@ -4806,7 +4667,7 @@ function FlashcardMode({ activeSet, onBack }) {
 
   if (terms.length === 0) return null;
 
-  if (pendingProgress) return <div className="mx-auto max-w-xl rounded-3xl border border-violet-200 bg-violet-50 p-7"><h2 className="text-xl font-black text-violet-900">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-slate-600">Em muốn tiếp tục từ phần trước không?</p><div className="mt-5 flex flex-wrap gap-3"><button onClick={resumeSavedProgress} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedProgress} className="rounded-xl border bg-white px-5 py-3 font-bold text-violet-700">↻ Làm bài mới</button></div></div>;
+  if (pendingProgress) return <div className="mx-auto max-w-xl rounded-3xl border border-violet-200 bg-violet-50 p-7"><h2 className="text-xl font-black text-violet-900">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-slate-600">Bạn muốn tiếp tục từ phần trước không?</p><div className="mt-5 flex flex-wrap gap-3"><button onClick={resumeSavedProgress} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedProgress} className="rounded-xl border bg-white px-5 py-3 font-bold text-violet-700">↻ Làm bài mới</button></div></div>;
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-5 space-y-6">
@@ -5747,7 +5608,7 @@ const [roundTerms, setRoundTerms] = useState(
   }
 
   if (!progressReady) return null;
-  if (pendingProgress) return <div className="mx-auto max-w-xl rounded-3xl border border-violet-200 bg-violet-50 p-7"><h2 className="text-xl font-black text-violet-900">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-slate-600">Em muốn tiếp tục từ phần trước không?</p><div className="mt-5 flex flex-wrap gap-3"><button onClick={resumeSavedProgress} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedProgress} className="rounded-xl border bg-white px-5 py-3 font-bold text-violet-700">↻ Làm bài mới</button></div></div>;
+  if (pendingProgress) return <div className="mx-auto max-w-xl rounded-3xl border border-violet-200 bg-violet-50 p-7"><h2 className="text-xl font-black text-violet-900">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-slate-600">Bạn muốn tiếp tục từ phần trước không?</p><div className="mt-5 flex flex-wrap gap-3"><button onClick={resumeSavedProgress} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedProgress} className="rounded-xl border bg-white px-5 py-3 font-bold text-violet-700">↻ Làm bài mới</button></div></div>;
 
   const totalCompleted = completedIds.length + matchedIds.length;
 
@@ -6028,7 +5889,7 @@ function SpellingMode({ activeSet, onFinish, onBack }) {
 
   if (!currentTerm) return null;
 
-  if (pendingProgress) return <div className="mx-auto max-w-xl rounded-3xl border border-violet-200 bg-violet-50 p-7"><h2 className="text-xl font-black text-violet-900">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-slate-600">Em muốn tiếp tục từ phần trước không?</p><div className="mt-5 flex flex-wrap gap-3"><button onClick={resumeSavedProgress} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedProgress} className="rounded-xl border bg-white px-5 py-3 font-bold text-violet-700">↻ Làm bài mới</button></div></div>;
+  if (pendingProgress) return <div className="mx-auto max-w-xl rounded-3xl border border-violet-200 bg-violet-50 p-7"><h2 className="text-xl font-black text-violet-900">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-slate-600">Bạn muốn tiếp tục từ phần trước không?</p><div className="mt-5 flex flex-wrap gap-3"><button onClick={resumeSavedProgress} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedProgress} className="rounded-xl border bg-white px-5 py-3 font-bold text-violet-700">↻ Làm bài mới</button></div></div>;
 
   return (
     <div className="max-w-md mx-auto space-y-6">

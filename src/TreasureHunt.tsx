@@ -210,7 +210,7 @@ export default function TreasureHunt({ activeSet, onBack, onFinish, onRoundCompl
         </div>
       </div>
 
-    {pendingProgress && <div className="rounded-2xl border border-violet-200 bg-violet-50 p-5 shadow-sm"><h2 className="text-lg font-black text-violet-900">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-sm text-violet-800">Em muốn tiếp tục từ câu trước hay làm bài mới?</p><div className="mt-4 flex flex-wrap gap-3"><button onClick={resumeGame} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedGame} className="rounded-xl border border-violet-300 bg-white px-5 py-3 font-bold text-violet-700">↻ Làm bài mới</button></div></div>}
+    {pendingProgress && <div className="rounded-2xl border border-violet-200 bg-violet-50 p-5 shadow-sm"><h2 className="text-lg font-black text-violet-900">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-sm text-violet-800">Bạn muốn tiếp tục từ câu trước hay làm bài mới?</p><div className="mt-4 flex flex-wrap gap-3"><button onClick={resumeGame} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedGame} className="rounded-xl border border-violet-300 bg-white px-5 py-3 font-bold text-violet-700">↻ Làm bài mới</button></div></div>}
       {screen === 'setup' && !pendingProgress && (
         <div className="grid gap-5 lg:grid-cols-[1fr_0.8fr]">
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">

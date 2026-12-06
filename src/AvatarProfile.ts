@@ -3,7 +3,18 @@ import type { ClothingColors } from './ClothingColor';
 import { doc, getDoc, runTransaction, collection, getDocs, query, where, limit, serverTimestamp } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
-export type Look={slots:Record<string,string>; hairColor:string; skin:string; eyes?:string; mouth?:string; brows?:string; clothingColors?:ClothingColors};
+export type Look={slots:Record<string,string>; hairColor:string; skin:string; eyes?:string; mouth?:string; brows?:string; clothingColors?:ClothingColors;motion?:string};
+// Editors own different parts of the same look. A late cloud update must not cause
+// character editing to wipe clothes, or dressing to wipe the character.
+export function mergeLookForMode(saved:Look,edited:Look,mode:'avatar'|'fashion'|'wardrobe'):Look{
+ if(mode==='avatar'){
+  const slots={...saved.slots};delete slots.hair;if(edited.slots.hair)slots.hair=edited.slots.hair;
+  return {...saved,slots,skin:edited.skin,hairColor:edited.hairColor,eyes:edited.eyes,brows:edited.brows,mouth:edited.mouth,motion:edited.motion};
+ }
+ const slots={...edited.slots};delete slots.hair;if(saved.slots.hair)slots.hair=saved.slots.hair;
+ return {...saved,slots,clothingColors:edited.clothingColors};
+}
+
 export type RoomPosition={x:number;y:number};
 export type CoinEntry={at:number;delta:number;label:string;balance:number};
 export type OutfitPreset={name:string;look:Look};
@@ -14,17 +25,28 @@ const key=(code:string)=>`vm_arcade_player_v1_${encodeURIComponent(code.trim())}
 const journalKey=(code:string)=>key(code)+'_journal_v2';
 const clean=(v:unknown):Profile=>{const d=initial();if(!v||typeof v!=='object')return d;const p=v as Partial<Profile>;return {...d,...p,xp:Math.max(0,Number(p.xp)||0),food:Math.max(0,Number(p.food)||0),fed:Math.max(0,Number(p.fed)||0),coins:Math.max(0,Number(p.coins)||0),inventory:Array.isArray(p.inventory)?p.inventory:[],claims:Array.isArray(p.claims)?p.claims:[],awards:Array.isArray(p.awards)?p.awards:[]}};
 export function readProfile(code:string):Profile{try{return clean(JSON.parse(localStorage.getItem(key(code))||'null'))}catch{return initial()}}
-type Action={type:'patch';patch:Partial<Profile>}|{type:'reward';claim:string;percent:number;policy?:2|3;completionOnly?:boolean}|{type:'buy';item:string;price:number;room?:boolean}|{type:'feed'};
+export type PracticeRewardQuality={hintRate?:number;typedRate?:number;mistakeRate?:number};
+const fraction=(n:unknown,fallback=0)=>typeof n==='number'&&Number.isFinite(n)?Math.max(0,Math.min(1,n)):fallback;
+// The score already discounts wrong/second attempts. Assistance only affects new policy 4 coins.
+export function practiceCoins(percent:number,mode:string,completionOnly=false,quality?:PracticeRewardQuality):number{
+ if(completionOnly)return 8;
+ const accuracy=fraction(percent/100),hint=fraction(quality?.hintRate),mistakes=fraction(quality?.mistakeRate);
+ const typing=mode==='spelling'||mode==='nomnom'?fraction(quality?.typedRate):0;
+ const difficulty=mode==='spelling'?.8+.5*typing:mode==='arcade-builder'?.8:mode==='nomnom'?1+.3*typing:1;
+ const points=4+14*accuracy+(accuracy===1&&hint===0&&mistakes===0?5:0);
+ return Math.max(1,Math.round(points*difficulty*(1-.45*hint)*(1-.6*mistakes)));
+}
+type Action={type:'patch';patch:Partial<Profile>;lookMode?:'avatar'|'fashion'|'wardrobe'}|{type:'reward';claim:string;percent:number;policy?:2|3|4;completionOnly?:boolean;quality?:PracticeRewardQuality}|{type:'buy';item:string;price:number;room?:boolean;minLevel?:number}|{type:'feed'};
 type Op={id:string;at:number;action:Action};type Journal={base:Profile;ops:Op[];synced:boolean};
 function readJournal(code:string):Journal{try{const j=JSON.parse(localStorage.getItem(journalKey(code))||'null') as Journal|null;if(j&&Array.isArray(j.ops))return j}catch{/* legacy */}return {base:readProfile(code),ops:[],synced:false}}
 function notify(code:string){window.dispatchEvent(new CustomEvent('vm-arcade-player-update',{detail:code}))}
 function persist(code:string,p:Profile,j:Journal){localStorage.setItem(journalKey(code),JSON.stringify(j));localStorage.setItem(key(code),JSON.stringify(p));notify(code)}
 export function normalizeRoomPositions(value:unknown,inventory:string[]):Record<string,RoomPosition>{const result:Record<string,RoomPosition>={};if(!value||typeof value!=='object')return result;for(const [id,pos] of Object.entries(value)){if(!inventory.includes(id)||!pos||typeof pos!=='object'||!Number.isFinite(pos.x)||!Number.isFinite(pos.y))continue;result[id]={x:Math.max(8,Math.min(92,pos.x)),y:Math.max(12,Math.min(88,pos.y))};}return result;}
-function applyCore(p:Profile,a:Action):Profile|null{const inv=p.inventory||[];switch(a.type){case 'patch':{const {look,avatar,accessory,pet,petName,room,decorations,roomPositions,presets}=a.patch;return {...p,...(look?{look:{...look,clothingColors:normalizeClothingColors(look.clothingColors)}}:{}),...(avatar!==undefined?{avatar}:{}),...(accessory!==undefined?{accessory}:{}),...(pet!==undefined?{pet}:{}),...(petName!==undefined?{petName}:{}),...(room!==undefined?{room}:{}),...(decorations!==undefined?{decorations}:{} ),...(Array.isArray(presets)?{presets:presets.slice(0,6).filter(x=>x&&typeof x.name==='string'&&x.look).map(x=>({name:x.name.slice(0,24),look:{...x.look,clothingColors:normalizeClothingColors(x.look.clothingColors)}}))}:{}),...(roomPositions!==undefined?{roomPositions:normalizeRoomPositions(roomPositions,inv)}:{})}}case 'feed':return p.food>0?{...p,food:p.food-1,fed:p.fed+1}:null;case 'buy':{if(a.price<0||!Number.isInteger(a.price)|| (p.coins||0)<a.price ||(a.item==='🃏'?p.bonusCard:inv.includes(a.item)))return null;return {...p,coins:(p.coins||0)-a.price,...(a.item==='🃏'?{bonusCard:true}:{inventory:[...inv,a.item],...(a.room?{decorations:[...(p.decorations||[]),a.item]}:{})})}}case 'reward':{if(p.claims.includes(a.claim))return null;const percent=Math.max(0,Math.min(100,Number.isFinite(a.percent)?a.percent:0));const xp=p.xp+10+Math.round(percent/10)+(p.bonusCard?10:0);const awards=[...p.awards];for(const [ok,id] of [[xp>=50,'first50'],[xp>=200,'level3'],[!a.completionOnly&&percent===100,'perfect']] as const)if(ok&&!awards.includes(id))awards.push(id);return {...p,xp,food:p.food+1,coins:(p.coins||0)+((a.policy===2||a.policy===3)?(a.completionOnly?8:8+Math.round(percent/10)+(percent===100?5:0)):Math.max(1,Math.round(percent/20))),awards,bonusCard:false,claims:[...p.claims,a.claim].slice(-500)}}}}
+function applyCore(p:Profile,a:Action):Profile|null{const inv=p.inventory||[];switch(a.type){case 'patch':{const {look,avatar,accessory,pet,petName,room,decorations,roomPositions,presets}=a.patch;const nextLook=look&&(a.lookMode?mergeLookForMode(p.look||defaultLook(),look,a.lookMode):look);return {...p,...(nextLook?{look:{...nextLook,clothingColors:normalizeClothingColors(nextLook.clothingColors)}}:{}),...(avatar!==undefined?{avatar}:{}),...(accessory!==undefined?{accessory}:{}),...(pet!==undefined?{pet}:{}),...(petName!==undefined?{petName}:{}),...(room!==undefined?{room}:{}),...(decorations!==undefined?{decorations}:{} ),...(Array.isArray(presets)?{presets:presets.slice(0,6).filter(x=>x&&typeof x.name==='string'&&x.look).map(x=>({name:x.name.slice(0,24),look:{...x.look,clothingColors:normalizeClothingColors(x.look.clothingColors)}}))}:{}),...(roomPositions!==undefined?{roomPositions:normalizeRoomPositions(roomPositions,inv)}:{})}}case 'feed':return p.food>0?{...p,food:p.food-1,fed:p.fed+1}:null;case 'buy':{if((a.minLevel!==undefined&&Math.floor(Math.sqrt(p.xp/50))+1<a.minLevel)||a.price<0||!Number.isInteger(a.price)|| (p.coins||0)<a.price ||(a.item==='🃏'?p.bonusCard:inv.includes(a.item)))return null;return {...p,coins:(p.coins||0)-a.price,...(a.item==='🃏'?{bonusCard:true}:{inventory:[...inv,a.item],...(a.room?{decorations:[...(p.decorations||[]),a.item]}:{})})}}case 'reward':{if(p.claims.includes(a.claim))return null;const percent=Math.max(0,Math.min(100,Number.isFinite(a.percent)?a.percent:0));const xp=p.xp+10+Math.round(percent/10)+(p.bonusCard?10:0);const awards=[...p.awards];for(const [ok,id] of [[xp>=50,'first50'],[xp>=200,'level3'],[!a.completionOnly&&percent===100,'perfect']] as const)if(ok&&!awards.includes(id))awards.push(id);return {...p,xp,food:p.food+1,coins:(p.coins||0)+(a.policy===4?practiceCoins(percent,a.claim.split(':').pop()||'',a.completionOnly,a.quality):(a.policy===2||a.policy===3)?(a.completionOnly?8:8+Math.round(percent/10)+(percent===100?5:0)):Math.max(1,Math.round(percent/20))),awards,bonusCard:false,claims:[...p.claims,a.claim].slice(-500)}}}}
 export function applyAction(p:Profile,a:Action,at=0):Profile|null{
  const next=applyCore(p,a);if(!next)return null;
- let label=a.type==='buy'?`Mua ${a.item}`:a.type==='reward'?'Hoàn thành hoạt động':'';
- if(a.type==='reward'&&a.policy===3){
+ let label=a.type==='buy'?`Mua ${a.item.startsWith('motion:')?'động tác '+({'wink':'nháy mắt','wave':'vẫy tay','jump':'nhảy vui vẻ','dance':'nhún nhảy'}[a.item.slice(7)]||a.item):a.item}`:a.type==='reward'?'Hoàn thành hoạt động':'';
+ if(a.type==='reward'&&(a.policy===3||a.policy===4)){
   const day=a.claim.split(':')[0];const count=p.claims.filter(c=>c.startsWith(day+':')).length;
   const oldLevel=Math.floor(Math.sqrt(p.xp/50))+1,newLevel=Math.floor(Math.sqrt(next.xp/50))+1;
   const daily=count===2?10:0;const level=Math.max(0,newLevel-oldLevel)*15;

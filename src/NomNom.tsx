@@ -15,7 +15,7 @@ type Term = {
 type Props = {
   activeSet: { id?: string; name?: string; title?: string; terms?: Term[] };
   onBack: () => void;
-  onFinish: (data: { mode: string; score: number; total: number; timeSeconds: number }) => void;
+  onFinish: (data: { mode: string; score: number; total: number; timeSeconds: number; rewardQuality?:{typedRate:number} }) => void;
 };
 
 type PlayMode = 'meaning-to-word' | 'word-to-meaning' | 'spelling';
@@ -174,7 +174,7 @@ export default function NomNom({ activeSet, onBack, onFinish }: Props) {
 
   useEffect(() => {
     if (!ended || saved || !mode) return;
-    onFinish({ mode: 'nomnom', score, total: maxScore, timeSeconds: Math.round((Date.now() - startedAt) / 1000) });
+    onFinish({ mode: 'nomnom', score, total: maxScore, rewardQuality:{typedRate:mode==='spelling'?1:0}, timeSeconds: Math.round((Date.now() - startedAt) / 1000) });
     setSaved(true);
   }, [ended, saved, onFinish, score, maxScore, startedAt, mode]);
 
@@ -251,7 +251,7 @@ export default function NomNom({ activeSet, onBack, onFinish }: Props) {
     return <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm"><div className="mb-3 text-5xl">👾</div><h2 className="text-xl font-extrabold text-slate-800">Bộ từ vựng chưa có từ nào</h2><p className="mt-2 text-slate-500">Hãy thêm từ và nghĩa trước khi chơi Nom Nom nhé.</p><button onClick={onBack} className="mt-5 rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">Quay lại menu</button></div>;
   }
 
-  if (pendingProgress) return <div className="mx-auto max-w-xl rounded-3xl border border-violet-200 bg-violet-50 p-7"><h2 className="text-xl font-black">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-slate-600">Em muốn tiếp tục Nom Nom từ câu trước không?</p><div className="mt-5 flex flex-wrap gap-3"><button onClick={resumeGame} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedGame} className="rounded-xl border bg-white px-5 py-3 font-bold">↻ Làm bài mới</button></div></div>;
+  if (pendingProgress) return <div className="mx-auto max-w-xl rounded-3xl border border-violet-200 bg-violet-50 p-7"><h2 className="text-xl font-black">📌 Bạn có bài làm đang dở!</h2><p className="mt-2 text-slate-600">Bạn muốn tiếp tục Nom Nom từ câu trước không?</p><div className="mt-5 flex flex-wrap gap-3"><button onClick={resumeGame} className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white">▶ Tiếp tục bài đang làm</button><button onClick={restartSavedGame} className="rounded-xl border bg-white px-5 py-3 font-bold">↻ Làm bài mới</button></div></div>;
 
   if (!started || !mode) {
     return (
