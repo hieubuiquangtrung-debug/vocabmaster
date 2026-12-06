@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import type {PointerEvent,KeyboardEvent} from 'react';
-import {AvatarArt,allowedLook} from './AvatarStudio';
+import {AvatarArt,allowedLook} from './AvatarArt';
 import {PetArt,petAccessory} from './PetArt';
 import type {Profile,RoomPosition} from './AvatarProfile';
 import {normalizeRoomPositions} from './AvatarProfile';

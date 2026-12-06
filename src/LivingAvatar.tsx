@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {AvatarArt,allowedLook} from './AvatarStudio';
+import {AvatarArt,allowedLook} from './AvatarArt';
 import {readProfile} from './AvatarProfile';
 import {PetArt,petAccessory} from './PetArt';
 import {soundEnabled,playArcadeSound} from './ArcadeSound';

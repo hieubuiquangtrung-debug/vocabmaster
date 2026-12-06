@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+const compile=async name=>{const source=fs.readFileSync(new URL(`../src/${name}.ts`,import.meta.url),'utf8');return import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'))};
+const e=await compile('smart-learning-engine');const g=await compile('grammar-mastery');
+const storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};globalThis.window=new EventTarget();
+const pack={id:'u1',title:'Unit 1',terms:[{id:'1',term:'generous',meaning:'hào phóng'},{id:'2',term:'cheerful',meaning:'vui vẻ'},{id:'3',term:'calm',meaning:'bình tĩnh'}]};
+e.syncWords('001',[pack]);assert.equal(Object.keys(e.readSmart('001').words).length,3);assert.equal(Object.keys(e.cloudSmart(e.readSmart('001')).words).length,0);
+const a=e.termKey(pack.id,pack.terms[0]),b=e.termKey(pack.id,pack.terms[1]);e.rateWord('001',a,true,'practice');e.rateWord('001',b,false,'practice');assert(e.needsPractice(e.readSmart('001').words[b]));assert.deepEqual(e.priorityOrder('001',pack.id,pack.terms),[1,2,0]);
+const first=e.readSmart('001');e.recordStudyOutcome('001',pack,{mode:'quiz',score:2,total:3});const second=e.readSmart('001');assert.equal(e.mergeSmart(first,second).events.length,1);assert.deepEqual(e.mergeSmart(second,first),e.mergeSmart(first,second));assert.deepEqual(e.mergeSmart(second,second).words,second.words);
+e.syncWords('002',[pack]);e.rateWord('002',e.termKey(pack.id,pack.terms[2]),true);const other=e.readSmart('002');const merged=e.mergeSmart(second,other);assert.equal(merged.words[a].reviews,1);assert.equal(merged.words[e.termKey(pack.id,pack.terms[2])].reviews,1);assert.equal(e.readSmart('002').words[a].reviews,0);
+assert.equal(e.cleanSmart({words:{invalid:{id:'x',setId:'x',term:'bad'}}}).words.invalid,undefined);
+const r=(date,correct,id='q1')=>({packId:'p1',packTitle:'Present Simple',createdAt:date,answers:[{questionId:id,prompt:'She ___ happy.',correctAnswer:'is',isCorrect:correct,acceptedAnswers:['Is','IS']}]});
+const summary=g.grammarMastery([r('2026-01-01',false),r('2026-01-02',true),r('2026-01-03',null),r('2026-01-01',false,'q2')]);assert.equal(summary.summaries[0].correct,1);assert.equal(summary.summaries[0].total,2);assert.equal(summary.mistakes.length,1);assert(g.matchesAnswer(' IS ',['is']));assert(!g.matchesAnswer('',['is']));
+const app=fs.readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');assert(app.includes("activeStudyMode === 'smart-vocab'"));assert(app.includes("activeStudyMode === 'smart-grammar'"));assert(!app.includes('sets={sets} onOpenVocabulary='));const rules=fs.readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');assert(rules.includes('learning_profiles/{studentCode}'));assert(rules.includes('allow create, update: if ownsStudent(studentCode)'));assert(!fs.readFileSync(new URL('../src/SmartLearning.tsx',import.meta.url),'utf8').includes('Firebase'));
+console.log('PASS: per-student isolation, legacy local migration, mastery, priority, unstudied exclusion, idempotent merge, event dedup, grammar latest graded evidence and accepted answers. Rules static only.');

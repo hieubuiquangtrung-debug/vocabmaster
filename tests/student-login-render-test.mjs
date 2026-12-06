@@ -20,7 +20,7 @@ const stubs = {
   useAnswerDraft: () => ({ready:true}), contentSignature: () => '',
   ArcadeStudentHome: ({verification}) => verification,
   UserCheck: () => null, ArcadeCompanion: () => null, AvatarIdentity: () => null,
-  SmartLearning: () => null,
+  SmartLearning: () => null, CompetitionNotice: () => null, Leaderboard: () => null,
 };
 const StudentArea = new Function(...Object.keys(stubs), compiled+'\nreturn StudentArea;')(...Object.values(stubs));
 const props={sets:[],vocabTests:[],activeSet:null,activeStudyMode:'menu',studentCode:'',studentName:'',studentClass:'',loginCode:'001',isStudentVerified:false};

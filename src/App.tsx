@@ -1,6 +1,6 @@
 // @ts-nocheck
+import {CompetitionNotice, Leaderboard, vocabModes, submitCompetition} from './Competition';
 import {playArcadeSound,speakLearningWord} from './ArcadeSound';
-import TeacherRewards from './TeacherRewards';
 import {studentLogin} from './StudentAccount';
 import {useAnswerDraft} from './useAnswerDraft';
 import {contentSignature} from './CloudDraft';
@@ -11,15 +11,13 @@ import './magical-world.css';
 import './teacher-studio.css';
 import './teacher-pro.css';
 import './aurora-navigation.css';
-import LearningExperience from './LearningExperience';
 import './world-navigation.css';
 import './premium-learning-ui.css';
 import './learning-playground.css';
-import TeacherInsights from './TeacherInsights';
-import SmartLearning from './SmartLearning';
+import {useSmartCloud} from './SmartCloud';
+import {lazy,Suspense} from 'react';
 import { recordStudyOutcome } from './smart-learning-engine';
 import { useState, useEffect, useRef } from 'react';
-import * as XLSX from 'xlsx';
 import {
   BookOpen,
   Plus,
@@ -52,16 +50,11 @@ import {
   Search,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import TreasureHunt from './TreasureHunt';
-import WordCafe from './WordCafe';
-import NomNom from './NomNom';
-import GrammarPractice from './GrammarPractice';
 import ArcadeStudentHome from './ArcadeStudentHome';
 import { ArcadePlayerHub, ArcadeCompanion, getStudentProfileSyncStatus } from './ArcadeRewards';
-import { AvatarIdentity } from './AvatarStudio';
+import { AvatarIdentity } from './AvatarArt';
 import { awardPracticeXP } from './ArcadeRewards';
 import {celebrateCompletion} from './LivingAvatar';
-import { ArcadeMiniGames } from './ArcadeMiniGames';
 import { LearningAnalytics } from './LearningAnalytics';
 import { initializeApp } from 'firebase/app';
 import { 
@@ -84,6 +77,16 @@ import {
   query,
   where
 } from 'firebase/firestore';
+
+const TeacherRewards=lazy(()=>import('./TeacherRewards'));
+const LearningExperience=lazy(()=>import('./LearningExperience'));
+const TeacherInsights=lazy(()=>import('./TeacherInsights'));
+const SmartLearning=lazy(()=>import('./SmartLearning'));
+const TreasureHunt=lazy(()=>import('./TreasureHunt'));
+const WordCafe=lazy(()=>import('./WordCafe'));
+const NomNom=lazy(()=>import('./NomNom'));
+const GrammarPractice=lazy(()=>import('./GrammarPractice'));
+const ArcadeMiniGames=lazy(()=>import('./ArcadeMiniGames').then(m=>({default:m.ArcadeMiniGames})));
 
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
@@ -350,6 +353,7 @@ const [vocabImportError, setVocabImportError] = useState('');
 
   try {
     const data = await file.arrayBuffer();
+    const XLSX = await import('xlsx');
     const workbook = XLSX.read(data, { type: 'array' });
     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
 
@@ -582,6 +586,7 @@ if (!code || !name || !className || rosterStages.length === 0) {
     }
   };
   const [activeStudyMode, setActiveStudyMode] = useState('menu'); // 'menu', 'flashcards', 'quiz', 'matching', 'spelling', 'completed'
+  useSmartCloud(db,appId,isStudentVerified?studentCode:'');
   const [showStudentProgress, setShowStudentProgress] = useState(false);
   const [latestScoreData, setLatestScoreData] = useState(null);
   const [resumePrompt, setResumePrompt] = useState<{
@@ -723,7 +728,7 @@ useEffect(()=>{
        setIsTeacherLoggedIn(true);setMode('teacher');setUser(currentUser);
      }
      try{const groups=await getDoc(doc(db,'artifacts',appId,'public','data','config',GROUPS_DOC_ID));if(g===generation&&Array.isArray(groups.data()?.groups))setGroupOptions(groups.data().groups);}catch(error){console.error('Không tải được nhóm',error);}
-   }catch(error){if(g===generation){setStudentLoginError('Phiên không hợp lệ hoặc chưa cấu hình quyền Firebase. Hãy đăng nhập lại.');setTeacherLoginError('Không xác thực được quyền giáo viên.');await signOut(auth);}}
+   }catch(error){if(g===generation){setStudentLoginError('Bạn cần đăng nhập lại.');setTeacherLoginError('Không xác thực được quyền giáo viên.');await signOut(auth);}}
    finally{if(g===generation)setAuthReady(true);}
  });
  return()=>{generation++;stopRoster?.();unsubscribe();};
@@ -915,10 +920,11 @@ const activeSet =
 
   const reader = new FileReader();
 
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
       const data = new Uint8Array(e.target.result);
-      const workbook = XLSX.read(data, { type: 'array' });
+      const XLSX = await import('xlsx');
+    const workbook = XLSX.read(data, { type: 'array' });
 
       const firstSheetName = workbook.SheetNames[0];
 
@@ -1217,10 +1223,11 @@ const setPayload = {
         timestamp: new Date().toISOString()
       });
     }
+    submitCompetition(db, appId, studentCode, 'vocab_results', trackingId);
 
   } catch (err) {
     console.error("Error saving tracking:", err);
-    alert("Chưa lưu được kết quả học tập lên Firebase. Hãy kiểm tra kết nối và quyền lưu kết quả.");
+    alert("Chưa lưu được kết quả. Bạn hãy kiểm tra kết nối và thử lại nhé.");
   }
 };
 
@@ -1255,6 +1262,7 @@ const setPayload = {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <Suspense fallback={<div role="status" className="rounded-2xl bg-violet-50 p-6 text-center">✨ Đang mở hoạt động…</div>}>
        
         {!authReady ? <p role="status">Đang xác thực tài khoản…</p> : mode === 'teacher-login' ? (
   <TeacherLogin
@@ -1366,6 +1374,7 @@ loginCode={loginCode} setLoginCode={setLoginCode} studentLoginBusy={studentLogin
             latestScoreData={latestScoreData}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Footer */}
@@ -1672,6 +1681,7 @@ const handleTestExcelImport = async (event) => {
   setTestExcelFileName('');
   try {
     const buffer = await file.arrayBuffer();
+    const XLSX = await import('xlsx');
     const workbook = XLSX.read(buffer, { type: 'array' });
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
     const rows = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
@@ -2511,7 +2521,8 @@ const handleDeleteSelectedResults = async () => {
         {testExcelFileName && <span className="text-sm text-emerald-800">Đã đọc: {testExcelFileName}</span>}
       </div>
       {testExcelError && <pre className="whitespace-pre-wrap rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{testExcelError}</pre>}
-      <button type="button" onClick={() => {
+      <button type="button" onClick={async () => {
+        const XLSX=await import('xlsx');
         const sample = [
           ['Question', 'Type', 'Option1', 'Option2', 'Option3', 'Option4', 'Answer'],
           ['What is the opposite of hot?', 'MCQ', 'cold', 'warm', 'big', 'fast', 'cold'],
@@ -3733,7 +3744,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
       db, 'artifacts', appId, 'public', 'data', 'vocab_test_results'
     );
 
-    await addDoc(resultRef, {
+    const savedResult = await addDoc(resultRef, {
       ...scoreData,
       studentCode: studentCode.trim(),
       studentName: studentName.trim(),
@@ -3743,6 +3754,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
       date: new Date().toISOString().slice(0, 10),
       createdAt: new Date().toISOString()
     });
+    submitCompetition(db, appId, studentCode, 'vocab_test_results', savedResult.id);
     testDraft.clear();setTestScoreData(scoreData);setTestSubmitted(true);requestAnimationFrame(()=>document.getElementById('vm-vocab-test-score')?.scrollIntoView({behavior:'smooth',block:'center'}));
     awardPracticeXP(studentCode, selectedTest.id, 'vocab-test', correctCount, questions.length);
   } catch (error) {
@@ -3755,10 +3767,14 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
   return (
     <div className="space-y-6">
        {isStudentVerified && <ArcadeCompanion studentCode={studentCode} db={db} appId={appId} visible={false} />}
+       {isStudentVerified && <CompetitionNotice db={db} appId={appId} studentCode={studentCode}/>}
+       {isStudentVerified && activeSet && !['menu','player-world','grammar-practice','smart-grammar'].includes(activeStudyMode) && <Leaderboard key={activeStudyMode==='assigned-test'?selectedTestId:activeSet.id} db={db} appId={appId} studentCode={studentCode} scopeId={activeStudyMode==='assigned-test'?selectedTestId:activeSet.id} modes={activeStudyMode==='assigned-test'?['vocab-test']:activeStudyMode==='smart-vocab'?['smart-review']:activeStudyMode==='completed'&&vocabModes.includes(latestScoreData?.mode)?[latestScoreData.mode]:vocabModes.includes(activeStudyMode)?[activeStudyMode]:activeStudyMode==='arcade-mini-games'?vocabModes.filter(m=>m.startsWith('arcade-')||['treasure-hunt','word-cafe','nomnom'].includes(m)):vocabModes} title={activeStudyMode==='assigned-test'?(selectedTest?.title||'Vocabulary Test'):activeSet.title}/>}
        {activeStudyMode === 'player-world' ? (
   <div className="vm-world-page"><button type="button" className="vm-world-back" onClick={() => setActiveStudyMode('menu')}>← Quay lại trang chủ</button><ArcadePlayerHub db={db} appId={appId} studentCode={studentCode} /></div>
 ) : activeStudyMode === 'grammar-practice' ? (
-  <><ArcadeCompanion studentCode={studentCode} visible embedded studentName={studentName} subtitle="Grammar Practice"/><GrammarPractice db={db} appId={appId} studentStages={studentStages} studentCode={studentCode} studentName={studentName} studentClass={studentClass} groupOptions={groupOptions} onBack={() => setActiveStudyMode('menu')} /></>
+  <><ArcadeCompanion studentCode={studentCode} visible embedded studentName={studentName} subtitle="Grammar Practice"/><GrammarPractice db={db} appId={appId} studentStages={studentStages} studentCode={studentCode} studentName={studentName} studentClass={studentClass} groupOptions={groupOptions} onOpenMistakes={()=>setActiveStudyMode('smart-grammar')} onBack={() => setActiveStudyMode('menu')} /></>
+) : activeStudyMode === 'smart-grammar' ? (
+  <Suspense fallback={<p>Đang mở bài ôn…</p>}><SmartLearning area="grammar" db={db} appId={appId} studentCode={studentCode} sets={[]} onBack={()=>setActiveStudyMode('grammar-practice')} onOpenGrammar={()=>setActiveStudyMode('grammar-practice')} onOpenVocabulary={()=>{}} /></Suspense>
 ) : activeStudyMode === 'menu' ? (
   <>
     {/* TEST REMINDERS */}
@@ -3879,11 +3895,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
         </div>
       }
     />
-    {isStudentVerified && (
-      <>
-      <SmartLearning db={db} appId={appId} studentCode={studentCode} sets={sets} onOpenVocabulary={(id:string)=>{setSelectedSetId(id);setActiveStudyMode('vocabulary-menu');}} onOpenGrammar={()=>setActiveStudyMode('grammar-practice')} />
-      </>
-    )}
+
   </>
 ) : (
   /* COMPACT HEADER — WHEN STUDYING */
@@ -3963,6 +3975,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
     <button type="button" onClick={() => setActiveStudyMode('menu')} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">← Trang chủ</button>
   </div>
 
+  {isStudentVerified && <button type="button" className="flex w-full items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left font-bold text-emerald-800" onClick={()=>setActiveStudyMode('smart-vocab')}><span>🧠 Góc ôn tập thông minh <small className="block mt-1 font-medium">Daily Mission · Nhận thêm tới 35 xu/ngày</small></span><span>→</span></button>}
   {/* Section heading */}
   <div className="flex flex-wrap items-end justify-between gap-3 px-1">
     <div>
@@ -4137,6 +4150,8 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
 
 </div>
 
+      ) : activeStudyMode === 'smart-vocab' && isStudentVerified ? (
+        <Suspense fallback={<p>Đang mở bài ôn…</p>}><SmartLearning area="vocabulary" db={db} appId={appId} studentCode={studentCode} sets={[activeSet]} onBack={()=>setActiveStudyMode('vocabulary-menu')} onOpenVocabulary={()=>setActiveStudyMode('vocabulary-menu')} onOpenGrammar={()=>setActiveStudyMode('grammar-practice')}/></Suspense>
       ) : activeStudyMode === 'arcade-mini-games' ? (
         <ArcadeMiniGames key={activeSet.id} activeSet={activeSet} studentCode={studentCode} onBack={() => setActiveStudyMode('vocabulary-menu')} onFinish={handleSaveScore} onOpenLegacy={(mode) => setActiveStudyMode(mode)} />
       ) : activeStudyMode === 'flashcards' ? (
@@ -4171,7 +4186,7 @@ const isCorrect = !!studentAnswer && [correctAnswer,...(Array.isArray(question.a
   <div className="space-y-6">
     {selectedTest && !testDraft.ready ? <section className="rounded-2xl border p-5"><p role="status">Đang tải câu trả lời đã lưu…</p><button onClick={()=>{setActiveStudyMode('menu');setSelectedTestId('')}}>← Quay lại</button></section> : selectedTest ? (
       <>
-        <p role="status" className="text-sm text-slate-500">☁️ {testDraft.status}</p>
+        {testDraft.status==='Không lưu được trên máy'&&<p role="alert">Chưa lưu được bài làm. Hãy thử lại.</p>}
         <div className="overflow-hidden rounded-3xl border border-violet-100 bg-white shadow-sm">
           <div className="flex flex-col gap-4 bg-gradient-to-r from-violet-50 via-white to-sky-50 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div className="flex items-start gap-3">

@@ -1,5 +1,5 @@
 import type {Profile} from './AvatarProfile';
-import {fashionItems} from './AvatarStudio';
+import {fashionItems} from './AvatarArt';
 import './rewards-economy.css';
 export function RewardsEconomy({profile:p}:{profile:Profile}){
  const day=new Date().toLocaleDateString('en-CA');const count=p.claims.filter(c=>c.startsWith(day+':')).length;const owned=p.inventory||[];const collected=fashionItems.filter(i=>i.price===0||owned.includes('fashion:'+i.id)).length;const level=Math.floor(Math.sqrt(p.xp/50))+1;

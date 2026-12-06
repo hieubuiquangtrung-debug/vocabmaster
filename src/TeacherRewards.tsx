@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from 'react';
 import {collection,doc,onSnapshot,query,orderBy,limit,writeBatch,runTransaction,serverTimestamp} from 'firebase/firestore';
 import type {Firestore} from 'firebase/firestore';
 import {getAuth} from 'firebase/auth';
-import {AvatarArt,allowedLook,fashionItems} from './AvatarStudio';
+import {AvatarArt,allowedLook,fashionItems} from './AvatarArt';
 import {PetArt,petAccessory} from './PetArt';
 import type {Profile} from './AvatarProfile';
 import {useFashionPrices,priceFor} from './FashionPrices';

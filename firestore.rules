@@ -15,6 +15,9 @@ service cloud.firestore {
     }
     function isStudent() { return request.auth != null && request.auth.token.get('studentCode', '') != '' && ownsStudent(request.auth.token.studentCode); }
     function signedIn() { return isTeacher() || isStudent(); }
+    // Competition boards and mission claims: server/Admin SDK only.
+    match /artifacts/{appId}/public/data/competition_boards/{key} { allow read, write: if false; }
+    match /artifacts/{appId}/public/data/competition_missions/{key} { allow read, write: if false; }
     match /student_credentials/{key} { allow read, write: if false; }
     match /student_login_keys/{key} { allow read, write: if false; }
     match /student_login_limits/{key} { allow read, write: if false; }
@@ -90,6 +93,18 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['redeemed','redeemedAt'])
         && request.resource.data.redeemed == true && request.resource.data.redeemedAt == request.time
         && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/arcade_profiles/$(studentCode)).data.ownerUid == request.auth.uid;
+      allow delete: if false;
+    }
+    // Separate learning evidence: no permission to modify reward balances or other students.
+    match /artifacts/{appId}/public/data/learning_profiles/{studentCode} {
+      allow get: if ownsStudent(studentCode) || isTeacher();
+      allow list: if isTeacher();
+      allow create, update: if ownsStudent(studentCode)
+        && request.resource.data.keys().hasOnly(['studentCode','payload','updatedAt'])
+        && request.resource.data.keys().hasAll(['studentCode','payload','updatedAt'])
+        && request.resource.data.studentCode == studentCode
+        && request.resource.data.payload is string && request.resource.data.payload.size() <= 650000
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
     match /artifacts/{appId}/public/data/arcade_profiles/{studentCode}/drafts/{draftId} {

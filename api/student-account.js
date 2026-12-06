@@ -24,5 +24,5 @@ export default async function handler(req,res){
   if(outcome.locked){res.setHeader('Retry-After','900');return res.status(429).json({error:'Quá nhiều lần nhập sai mã từ mạng này. Vui lòng thử lại sau tối đa 15 phút.'});}
   if(!outcome.uid)return res.status(401).json({error:'Mã học sinh không đúng. Kiểm tra lại mã giáo viên đã cấp (chú ý chữ hoa/thường).'});
   return res.status(200).json({customToken:await auth.createCustomToken(outcome.uid,{studentCode:code})});
- }catch(error){console.error('Student account API failed',error?.code||error?.name||'unknown');return res.status(503).json({error:'Máy chủ tài khoản chưa sẵn sàng. Kiểm tra Firebase Admin/Vercel.'});}
+ }catch(error){console.error('Student account API failed',error?.code||error?.name||'unknown');return res.status(503).json({error:'Chưa đăng nhập được. Bạn hãy thử lại sau nhé.'});}
 }

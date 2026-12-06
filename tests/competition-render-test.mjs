@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import * as jsxRuntime from 'react/jsx-runtime';
+const source=fs.readFileSync(new URL('../src/Competition.tsx',import.meta.url),'utf8');
+const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+const exports={};
+new Function('require','exports',compiled)(name=>name==='react'?React:name==='react/jsx-runtime'?jsxRuntime:name==='firebase/auth'?{getAuth:()=>({})}:name.endsWith('.css')?{}:(()=>{throw Error(name)})(),exports);
+const p={db:{},appId:'vocab-master-app',studentCode:'001'};
+const mission=renderToStaticMarkup(React.createElement(exports.DailyMissions,p));assert.match(mission,/Daily Mission|DAILY MISSION/);assert.match(mission,/35/);assert.match(mission,/Ôn 5 từ/);assert.match(mission,/\+15/);
+const board=renderToStaticMarkup(React.createElement(exports.Leaderboard,{...p,scopeId:'u1',title:'Unit 1',modes:['quiz']}));assert.match(board,/Bảng xếp hạng/);assert.match(board,/Top 10 \/ 20/);assert.match(board,/aria-expanded="false"/);
+console.log('PASS: real React collapsed leaderboard and mission reward display (server rendering, API mocked).');
